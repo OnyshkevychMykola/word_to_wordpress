@@ -96,7 +96,7 @@ function wrapContainer(children: string[]): string {
 
 function sectionChildren(section: SectionNode): string[] {
   const items = [heading(section.level, plainText(section.title).trim()), ...section.directContent.map(contentNodeHtml)];
-  for (const child of section.children) items.push(...sectionChildren(child));
+  for (const child of section.children) items.push(wrapSection(sectionChildren(child)));
   return items;
 }
 
