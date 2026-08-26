@@ -1,0 +1,58 @@
+{
+  "name": "word-to-wp",
+  "version": "0.1.0",
+  "description": "Deterministic Word DOCX to WordPress importer (word-to-wp CLI)",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "word-to-wp": "./dist/cli/index.js"
+  },
+  "main": "electron/main.cjs",
+  "engines": {
+    "node": ">=18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "dev": "tsx src/cli/index.ts",
+    "inspect": "tsx src/cli/index.ts inspect",
+    "dry-run": "tsx src/cli/index.ts dry-run",
+    "apply": "tsx src/cli/index.ts apply",
+    "verify": "tsx src/cli/index.ts verify",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "eslint src tests --ext .ts",
+    "app:start": "npm run build && electron .",
+    "app:build": "npm run build && electron-builder"
+  },
+  "dependencies": {
+    "commander": "^12.1.0",
+    "fast-xml-parser": "^5.11.0",
+    "jszip": "^3.10.1",
+    "yaml": "^2.5.1",
+    "zod": "^3.23.8"
+  },
+  "devDependencies": {
+    "@types/node": "^22.5.0",
+    "electron": "^33.2.0",
+    "electron-builder": "^25.1.8",
+    "tsx": "^4.19.0",
+    "typescript": "^5.5.4",
+    "vitest": "^4.1.11"
+  },
+  "build": {
+    "appId": "com.wordtowp.desktop",
+    "productName": "Word to WordPress",
+    "files": [
+      "dist/**/*",
+      "electron/**/*",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release"
+    },
+    "win": {
+      "target": "nsis"
+    }
+  }
+}

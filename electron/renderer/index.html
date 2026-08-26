@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="uk">
+  <head>
+    <meta charset="utf-8" />
+    <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline';" />
+    <title>Word to WordPress</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main>
+      <h1>Word → WordPress</h1>
+      <p class="hint">
+        Наповнює вибрану сторінку WordPress вмістом з .docx файлу. Сторінка завжди залишається
+        чернеткою (draft) — публікація ніколи не відбувається автоматично.
+      </p>
+
+      <section class="field">
+        <label for="docxPath">Файл Word (.docx)</label>
+        <div class="row">
+          <input id="docxPath" type="text" readonly placeholder="Файл не обрано" />
+          <button id="pickBtn" type="button">Обрати файл…</button>
+        </div>
+      </section>
+
+      <section class="field">
+        <label for="targetUrl">Посилання на сторінку в адмінці WordPress</label>
+        <input
+          id="targetUrl"
+          type="text"
+          placeholder="https://site.com/wp-admin/post.php?post=123&action=edit"
+        />
+      </section>
+
+      <section class="field">
+        <label for="username">Ім'я користувача WordPress</label>
+        <input id="username" type="text" placeholder="admin" />
+      </section>
+
+      <section class="field">
+        <label for="appPassword">Application Password</label>
+        <input id="appPassword" type="password" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx" />
+        <p class="hint small">Це не звичайний пароль від адмінки — Application Password створюється в профілі користувача WordPress.</p>
+      </section>
+
+      <section class="field checkbox-field">
+        <label>
+          <input id="force" type="checkbox" />
+          Дозволити перезапис сторінки, яка вже має вміст (все одно запишеться лише як чернетка)
+        </label>
+      </section>
+
+      <section class="actions">
+        <button id="previewBtn" type="button">Переглянути</button>
+        <button id="applyBtn" type="button" disabled>Записати в WordPress</button>
+      </section>
+
+      <p id="status" class="status"></p>
+
+      <section class="field">
+        <label for="report">Звіт</label>
+        <textarea id="report" readonly placeholder="Тут з'явиться звіт після перегляду"></textarea>
+      </section>
+    </main>
+    <script src="renderer.js"></script>
+  </body>
+</html>

@@ -1,0 +1,43 @@
+# Captured from bankonbet-deutschland.com page ID 2 (Home) during Phase 0.
+# No credentials. Apply is still blocked for this published front page.
+
+profileVersion: 1
+
+site:
+  baseUrl: "https://bankonbet-deutschland.com"
+  postType: "page"
+  restCollection: "/wp-json/wp/v2/pages"
+  writer: "rest"
+
+source:
+  metaTitlePattern: "^\\s*MT\\s*:\\s*(.+)$"
+  metaDescriptionPattern: "^\\s*MD\\s*:\\s*(.+)$"
+  faqAliases:
+    - "faq"
+  preserveStrong: true
+  preserveEmphasis: true
+  importImages: false
+
+managedRegion:
+  strategy: "block-structure"
+  rule: "Keep top-level blocks until the first npt/g-section that contains acf/media-block. Also keep acf/cards-casino-games, core/shortcode, and acf/bonuses-list wherever they already exist. Replace only the remaining section/FAQ region."
+
+blocks:
+  section: "npt/g-section"
+  mediaBlock: "acf/media-block"
+  faq: "acf/faq"
+  paragraph: "core/paragraph"
+  list: "core/list"
+  table: "core/table"
+
+meta:
+  welcomeTitle: "acf.welcome_section.title:field_6641de2b9bd14"
+  welcomeParagraph: "acf.welcome_section.paragraph:field_6641de3d9bd15"
+  yoastTitle: "yoast-seo/editor.getSeoTitle"
+  yoastDescription: "yoast-seo/editor.getDescription"
+
+behavior:
+  preserveExistingMedia: true
+  preservePostTitle: true
+  preserveSlug: true
+  rejectPublishedTarget: true

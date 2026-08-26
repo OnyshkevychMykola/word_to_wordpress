@@ -1,0 +1,89 @@
+const state = { outDir: null, planHash: null };
+
+const docxInput = document.getElementById("docxPath");
+const pickBtn = document.getElementById("pickBtn");
+const targetInput = document.getElementById("targetUrl");
+const usernameInput = document.getElementById("username");
+const passwordInput = document.getElementById("appPassword");
+const forceInput = document.getElementById("force");
+const previewBtn = document.getElementById("previewBtn");
+const applyBtn = document.getElementById("applyBtn");
+const reportEl = document.getElementById("report");
+const statusEl = document.getElementById("status");
+
+function setStatus(text, kind) {
+  statusEl.textContent = text;
+  statusEl.className = "status " + (kind || "");
+}
+
+function invalidatePlan() {
+  state.outDir = null;
+  state.planHash = null;
+  applyBtn.disabled = true;
+}
+
+[targetInput, usernameInput, passwordInput, forceInput].forEach((el) => el.addEventListener("input", invalidatePlan));
+
+pickBtn.addEventListener("click", async () => {
+  const path = await window.api.pickDocx();
+  if (path) {
+    docxInput.value = path;
+    invalidatePlan();
+  }
+});
+
+previewBtn.addEventListener("click", async () => {
+  invalidatePlan();
+  reportEl.value = "";
+
+  if (!docxInput.value || !targetInput.value || !usernameInput.value || !passwordInput.value) {
+    setStatus("Заповніть усі поля перед переглядом.", "error");
+    return;
+  }
+
+  setStatus("Читаю документ і сторінку…", "");
+  previewBtn.disabled = true;
+  try {
+    const result = await window.api.runPreview({
+      docxPath: docxInput.value,
+      targetUrl: targetInput.value,
+      username: usernameInput.value,
+      appPassword: passwordInput.value,
+      force: forceInput.checked,
+    });
+    if (!result.ok) {
+      setStatus("Перегляд не вдався.", "error");
+      reportEl.value = result.message;
+      return;
+    }
+    state.outDir = result.outDir;
+    state.planHash = result.planHash;
+    reportEl.value = result.report;
+    applyBtn.disabled = false;
+    setStatus("Перегляд готовий. Перевірте звіт нижче перед записом.", "ok");
+  } catch (error) {
+    setStatus("Помилка: " + error.message, "error");
+  } finally {
+    previewBtn.disabled = false;
+  }
+});
+
+applyBtn.addEventListener("click", async () => {
+  if (!state.outDir || !state.planHash) return;
+  const confirmed = window.confirm(
+    "Записати цей вміст у WordPress? Сторінка залишиться чернеткою (draft), публікація не відбудеться.",
+  );
+  if (!confirmed) return;
+
+  applyBtn.disabled = true;
+  setStatus("Записую в WordPress…", "");
+  try {
+    const result = await window.api.runApply({ outDir: state.outDir, confirmHash: state.planHash });
+    setStatus(result.ok ? "Готово! Записано як чернетку." : "Запис не вдався.", result.ok ? "ok" : "error");
+    reportEl.value += "\n\n" + result.message;
+  } catch (error) {
+    setStatus("Помилка: " + error.message, "error");
+  } finally {
+    invalidatePlan();
+  }
+});
