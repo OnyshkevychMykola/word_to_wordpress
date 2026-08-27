@@ -22,13 +22,18 @@ export type MetadataExtractionResult = {
   preamble: SourceBlock[];
   /** Index (within `blocks`) of the first Heading 1, or blocks.length if none exists. */
   firstH1Index: number;
+  /** sourceRef of the MT: paragraph, if one was found. */
+  mtSourceRef?: string;
+  /** sourceRef of the MD: paragraph, if one was found. */
+  mdSourceRef?: string;
 };
 
 /**
  * FR-004: metadata must never fall back to "first two non-empty paragraphs" -
  * only explicit MT:/MD: prefixed paragraphs found before the first Heading 1
- * are accepted. Everything else before that boundary is reported as ignored
- * preamble (FR-005 handles the boundary itself).
+ * are accepted. Everything else before that boundary - including MT:/MD: not
+ * being present at all - is reported as ignored preamble (FR-005 handles the
+ * boundary itself), since the importer does not yet write SEO meta anywhere.
  */
 export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPatterns = DEFAULT_METADATA_PATTERNS): MetadataExtractionResult {
   const firstH1Index = blocks.findIndex((b) => b.kind === "heading" && b.level === 1);
@@ -88,25 +93,22 @@ export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPattern
     }
   }
 
-  if (!titleMatch) {
-    throw new ImportValidationError("missing-mt", "No MT: paragraph was found before the first Heading 1.");
-  }
-  if (!descriptionMatch) {
-    throw new ImportValidationError("missing-md", "No MD: paragraph was found before the first Heading 1.");
-  }
-
-  const titleIndex = beforeH1.findIndex((b) => b.kind === "paragraph" && b.sourceRef === titleMatch!.sourceRef);
-  const descriptionIndex = beforeH1.findIndex((b) => b.kind === "paragraph" && b.sourceRef === descriptionMatch!.sourceRef);
-  if (titleIndex > descriptionIndex) {
-    throw new ImportValidationError(
-      "mt-after-md",
-      `MT: (${titleMatch.sourceRef}) must appear before MD: (${descriptionMatch.sourceRef}) by default.`,
-    );
+  if (titleMatch && descriptionMatch) {
+    const titleIndex = beforeH1.findIndex((b) => b.kind === "paragraph" && b.sourceRef === titleMatch!.sourceRef);
+    const descriptionIndex = beforeH1.findIndex((b) => b.kind === "paragraph" && b.sourceRef === descriptionMatch!.sourceRef);
+    if (titleIndex > descriptionIndex) {
+      throw new ImportValidationError(
+        "mt-after-md",
+        `MT: (${titleMatch.sourceRef}) must appear before MD: (${descriptionMatch.sourceRef}) by default.`,
+      );
+    }
   }
 
   return {
-    seo: { title: titleMatch.value, description: descriptionMatch.value },
+    seo: { title: titleMatch?.value ?? "", description: descriptionMatch?.value ?? "" },
     preamble,
     firstH1Index,
+    mtSourceRef: titleMatch?.sourceRef,
+    mdSourceRef: descriptionMatch?.sourceRef,
   };
 }

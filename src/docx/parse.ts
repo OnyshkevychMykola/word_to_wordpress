@@ -66,9 +66,6 @@ export async function parseDocx(filePath: string, buffer: Buffer, options: Parse
   const faqAliases = options.faqAliases ?? DEFAULT_FAQ_ALIASES;
   const { remainingSections, faq } = extractFaq(topLevelSections, faqAliases);
 
-  const mtSourceRef = findMetadataSourceRef(blocks, metadataPatterns, "title");
-  const mdSourceRef = findMetadataSourceRef(blocks, metadataPatterns, "description");
-
   const preambleIgnored: IgnoredElement[] = metadata.preamble.map((block) => ({
     sourceRef: block.sourceRef,
     reason: "preamble-before-metadata",
@@ -79,8 +76,8 @@ export async function parseDocx(filePath: string, buffer: Buffer, options: Parse
 
   checkCoverage({
     allBlocks: blocks,
-    mtSourceRef,
-    mdSourceRef,
+    mtSourceRef: metadata.mtSourceRef,
+    mdSourceRef: metadata.mdSourceRef,
     h1SourceRef: welcome.h1SourceRef,
     welcomeParagraphSourceRef: welcome.paragraphSourceRef,
     sections: remainingSections,
@@ -104,13 +101,4 @@ export async function parseDocx(filePath: string, buffer: Buffer, options: Parse
     ignored,
     warnings: warnings.warnings,
   };
-}
-
-function findMetadataSourceRef(blocks: SourceBlock[], patterns: MetadataPatterns, which: "title" | "description"): string {
-  const pattern = which === "title" ? patterns.metaTitlePattern : patterns.metaDescriptionPattern;
-  const match = blocks.find((b) => b.kind === "paragraph" && pattern.test(plainText(b.text).trim()));
-  if (!match) {
-    throw new ImportValidationError("missing-metadata-ref", `Internal error: could not relocate the ${which} metadata paragraph.`);
-  }
-  return match.sourceRef;
 }

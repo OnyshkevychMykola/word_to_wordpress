@@ -66,6 +66,7 @@ export type IgnoredReason =
   | "unsupported-image"
   | "unsupported-element"
   | "blank-formatting-paragraph"
+  | "empty-heading"
   | "explicit-profile-ignore";
 
 export type IgnoredElement = {

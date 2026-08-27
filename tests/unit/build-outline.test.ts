@@ -76,9 +76,23 @@ describe("buildSectionTree", () => {
     expect(topLevelSections[1]!.id.endsWith("#1")).toBe(true);
   });
 
-  it("rejects an empty heading", () => {
+  it("drops an empty heading as an ignored element instead of failing", () => {
     const blocks = [heading(0, 2, "   ")];
-    expect(() => buildSectionTree(blocks)).toThrow();
+    const { topLevelSections, ignored } = buildSectionTree(blocks);
+    expect(topLevelSections).toHaveLength(0);
+    expect(ignored).toEqual([{ sourceRef: "p[0]", reason: "empty-heading", description: "empty H2 heading" }]);
+  });
+
+  it("skips an empty heading sandwiched between two real headings at the same level", () => {
+    const blocks = [
+      heading(0, 2, "Section"),
+      heading(1, 3, "Before"),
+      heading(2, 3, "   "),
+      heading(3, 3, "After"),
+    ];
+    const { topLevelSections, ignored } = buildSectionTree(blocks);
+    expect(topLevelSections[0]!.children.map((s) => plainText(s.title))).toEqual(["Before", "After"]);
+    expect(ignored).toEqual([{ sourceRef: "p[2]", reason: "empty-heading", description: "empty H3 heading" }]);
   });
 });
 

@@ -15,8 +15,8 @@ function collectSectionRefs(section: SectionNode, out: Set<string>): void {
 
 export type CoverageInput = {
   allBlocks: SourceBlock[];
-  mtSourceRef: string;
-  mdSourceRef: string;
+  mtSourceRef?: string;
+  mdSourceRef?: string;
   h1SourceRef: string;
   welcomeParagraphSourceRef: string;
   sections: SectionNode[];
@@ -33,8 +33,8 @@ export type CoverageInput = {
  */
 export function checkCoverage(input: CoverageInput): void {
   const covered = new Set<string>();
-  covered.add(input.mtSourceRef);
-  covered.add(input.mdSourceRef);
+  if (input.mtSourceRef) covered.add(input.mtSourceRef);
+  if (input.mdSourceRef) covered.add(input.mdSourceRef);
   covered.add(input.h1SourceRef);
   covered.add(input.welcomeParagraphSourceRef);
 

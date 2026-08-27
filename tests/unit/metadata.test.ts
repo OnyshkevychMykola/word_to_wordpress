@@ -40,14 +40,30 @@ describe("extractMetadata", () => {
     expect(result.preamble.map((b) => b.sourceRef)).toEqual(["p[0]", "p[1]"]);
   });
 
-  it("rejects a missing MT: paragraph", () => {
+  it("treats a missing MT: paragraph as an empty title, not an error", () => {
     const blocks: SourceBlock[] = [para(0, "MD: only description"), heading(1, 1, "Title")];
-    expectCode(() => extractMetadata(blocks), "missing-mt");
+    const result = extractMetadata(blocks);
+    expect(result.seo.title).toBe("");
+    expect(result.seo.description).toBe("only description");
   });
 
-  it("rejects a missing MD: paragraph", () => {
+  it("treats a missing MD: paragraph as an empty description, not an error", () => {
     const blocks: SourceBlock[] = [para(0, "MT: only title"), heading(1, 1, "Title")];
-    expectCode(() => extractMetadata(blocks), "missing-md");
+    const result = extractMetadata(blocks);
+    expect(result.seo.title).toBe("only title");
+    expect(result.seo.description).toBe("");
+  });
+
+  it("treats no MT:/MD: at all as empty metadata, ignoring any preamble", () => {
+    const blocks: SourceBlock[] = [
+      para(0, "Meta Title: Not the shorthand format"),
+      para(1, "Meta Description: Also not the shorthand format"),
+      heading(2, 1, "Title"),
+    ];
+    const result = extractMetadata(blocks);
+    expect(result.seo.title).toBe("");
+    expect(result.seo.description).toBe("");
+    expect(result.preamble.map((b) => b.sourceRef)).toEqual(["p[0]", "p[1]"]);
   });
 
   it("rejects a duplicate MT: paragraph", () => {
@@ -67,7 +83,9 @@ describe("extractMetadata", () => {
 
   it("treats MT:/MD: appearing after H1 as missing (never searched there)", () => {
     const blocks: SourceBlock[] = [heading(0, 1, "Title"), para(1, "MT: too late"), para(2, "MD: too late")];
-    expectCode(() => extractMetadata(blocks), "missing-mt");
+    const result = extractMetadata(blocks);
+    expect(result.seo.title).toBe("");
+    expect(result.seo.description).toBe("");
   });
 
   it("does not match prefixes that merely look similar to MT:/MD:", () => {

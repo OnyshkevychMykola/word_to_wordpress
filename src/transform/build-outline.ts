@@ -98,8 +98,10 @@ export type SectionTreeResult = {
 /**
  * FR-006: builds the section tree with a stack - a heading becomes a child
  * of the closest preceding heading with a lower level number, and closes all
- * open sections at the same or deeper level. Rejects empty headings and
- * level jumps (e.g. H2 directly to H4) by default.
+ * open sections at the same or deeper level. Headings with no text are
+ * dropped as ignored elements (Word leaves these behind when heading text is
+ * deleted but the paragraph style is not); level jumps (e.g. H2 directly to
+ * H4) are still rejected by default.
  *
  * `blocks` must contain only the content strictly between the Welcome
  * paragraph and the end of the document (headings level >= 2 plus their
@@ -133,7 +135,8 @@ export function buildSectionTree(blocks: SourceBlock[]): SectionTreeResult {
 
     const titleText = plainText(block.text).trim();
     if (titleText.length === 0) {
-      throw new ImportValidationError("empty-heading", `Empty heading found at ${block.sourceRef}.`, block.sourceRef);
+      ignored.push({ sourceRef: block.sourceRef, reason: "empty-heading", description: `empty H${block.level} heading` });
+      continue;
     }
 
     while (stack[stack.length - 1]!.level >= block.level) stack.pop();
