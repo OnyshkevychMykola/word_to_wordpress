@@ -50,19 +50,40 @@
       </section>
 
       <section class="field">
-        <label for="containerBlock">Блок-контейнер (необов'язково, лише для перевірених сайтів)</label>
+        <label for="containerBlock">Блок-контейнер (необов'язково)</label>
         <input id="containerBlock" type="text" placeholder="напр. hc/container" />
       </section>
 
       <section class="field">
-        <label for="sectionBlock">Блок-секція (необов'язково, лише для перевірених сайтів)</label>
+        <label for="sectionBlock">Блок-секція (необов'язково)</label>
         <input id="sectionBlock" type="text" placeholder="напр. hc/alternate-group-section" />
         <p class="hint small">
           Поля незалежні — можна заповнити лише одне з них (напр. лише секцію, без контейнера).
-          Заповнюйте лише якщо назва блоку підтверджена на реальній сторінці цього сайту (у сирому
-          HTML збереженого блоку, вигляд "namespace/назва", напр. "hc/container") — це НЕ CSS-клас
-          типу "wp-block-…", який видно в інспекторі браузера. Якщо не заповнено — вміст
-          запишеться простими стандартними блоками, які підтримує будь-який сайт.
+          Заповнюйте лише якщо назва блоку підтверджена на реальній сторінці саме цього сайту (у
+          сирому HTML збереженого блоку, вигляд "namespace/назва", напр. "hc/container") — це НЕ
+          CSS-клас типу "wp-block-…", який видно в інспекторі браузера. Перевіряти потрібно щоразу
+          для нового сайту — ці значення ніде не запам'ятовуються між запусками. Якщо не
+          заповнено — вміст запишеться простими стандартними блоками, які підтримує будь-який сайт.
+        </p>
+      </section>
+
+      <section class="field">
+        <label for="acfFaqRepeaterKey">ACF FAQ — ключ репітера (необов'язково)</label>
+        <input id="acfFaqRepeaterKey" type="text" placeholder="напр. field_68e275671ab90" />
+      </section>
+
+      <section class="field">
+        <label for="acfFaqQuestionKey">ACF FAQ — ключ поля "питання" (необов'язково)</label>
+        <input id="acfFaqQuestionKey" type="text" placeholder="напр. field_68e275771ab91" />
+      </section>
+
+      <section class="field">
+        <label for="acfFaqAnswerKey">ACF FAQ — ключ поля "відповідь" (необов'язково)</label>
+        <input id="acfFaqAnswerKey" type="text" placeholder="напр. field_68e2757f1ab92" />
+        <p class="hint small">
+          Усі три ACF-поля потрібно заповнити разом (або жодного) — це ключі одного репітера,
+          підтверджені на реальній сторінці саме цього сайту. Без них FAQ запишеться як звичайні
+          блоки заголовок/текст, які підтримує будь-який сайт.
         </p>
       </section>
 

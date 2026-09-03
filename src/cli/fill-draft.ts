@@ -10,44 +10,6 @@ import { buildCoreContentHtml, type AcfFaqFieldKeys, type WrapperBlocks } from "
 import { fetchPageForEdit, parseTargetPageId, WordPressReadError } from "../wordpress/rest-read.js";
 
 /**
- * acf/faq repeater field keys, verified per-site (see serialize-core-content.ts
- * for how). Only ever applied to the exact host they were captured from - any
- * other target falls back to the safe, plain, fully-editable Section rendering
- * for its FAQ rather than guessing a schema that would look right on save but
- * show empty in the ACF sidebar.
- */
-const VERIFIED_ACF_FAQ_FIELDS: Record<string, AcfFaqFieldKeys> = {
-  "fast-withdrawal-casino-nz.co.nz": {
-    repeater: "field_68e275671ab90",
-    question: "field_68e275771ab91",
-    answer: "field_68e2757f1ab92",
-  },
-};
-
-/**
- * Container/Section wrapper block names, verified per-site the same way as
- * VERIFIED_ACF_FAQ_FIELDS above - captured from that site's own real page,
- * never guessed. A site not listed here gets flat plain core blocks by
- * default (see serialize-core-content.ts), which is always safe since every
- * WordPress install supports core blocks. `--container-block`/`--section-block`
- * let a caller opt a not-yet-hardcoded site into wrapper blocks at the CLI
- * without a code change, once those two names have been verified against
- * that site's own real page - never guess them from the editor's UI label.
- * The two are independent: pass only `--section-block` for a site that wants
- * each section wrapped but no single outer container, or only
- * `--container-block` for the reverse.
- */
-const VERIFIED_WRAPPER_BLOCKS: Record<string, WrapperBlocks> = {
-  "fast-withdrawal-casino-nz.co.nz": {
-    container: "hc/container",
-    section: "hc/alternate-group-section",
-  },
-  "nv-casino-online-it.com": {
-    section: "hb/g-section",
-  },
-};
-
-/**
  * A real WordPress block name has the shape "namespace/block-name" (e.g.
  * "hc/container", "acf/faq") - it is registered server-side and is NOT the
  * same thing as the CSS class Gutenberg's default save() puts on the
@@ -92,6 +54,9 @@ export type FillDraftPlanOptions = {
   force?: boolean;
   containerBlock?: string;
   sectionBlock?: string;
+  acfFaqRepeaterKey?: string;
+  acfFaqQuestionKey?: string;
+  acfFaqAnswerKey?: string;
 };
 
 export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<number> {
@@ -156,13 +121,20 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     }
   }
 
-  const host = new URL(page.link).host;
-  const acfFaqFields = VERIFIED_ACF_FAQ_FIELDS[host];
-  const verifiedWrapperBlocks = VERIFIED_WRAPPER_BLOCKS[host];
-  const wrapperBlocks: WrapperBlocks | undefined = {
-    container: options.containerBlock ?? verifiedWrapperBlocks?.container,
-    section: options.sectionBlock ?? verifiedWrapperBlocks?.section,
-  };
+  const acfFaqKeys = [options.acfFaqRepeaterKey, options.acfFaqQuestionKey, options.acfFaqAnswerKey];
+  const acfFaqKeysGiven = acfFaqKeys.filter((v) => v !== undefined).length;
+  if (acfFaqKeysGiven > 0 && acfFaqKeysGiven < 3) {
+    process.stderr.write(
+      `--acf-faq-repeater-key, --acf-faq-question-key and --acf-faq-answer-key must all be passed together (or none at all).\n`,
+    );
+    return 1;
+  }
+  const acfFaqFields: AcfFaqFieldKeys | undefined =
+    acfFaqKeysGiven === 3
+      ? { repeater: options.acfFaqRepeaterKey!, question: options.acfFaqQuestionKey!, answer: options.acfFaqAnswerKey! }
+      : undefined;
+
+  const wrapperBlocks: WrapperBlocks | undefined = { container: options.containerBlock, section: options.sectionBlock };
   const contentHtml = buildCoreContentHtml(ir, { acfFaqFields, wrapperBlocks });
   const plan = {
     version: 1 as const,
@@ -178,7 +150,7 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
   const wrapperBlocksSummary =
     wrapperBlocks.container || wrapperBlocks.section
       ? `container=${wrapperBlocks.container ?? "none"}, section=${wrapperBlocks.section ?? "none"}`
-      : "none - flat plain core blocks (no wrapper block verified/given for this host)";
+      : "none - flat plain core blocks (no wrapper block given for this run)";
 
   await mkdir(options.out, { recursive: true });
   await writeFile(join(options.out, "article-ir.json"), JSON.stringify(ir, null, 2), "utf8");
@@ -195,7 +167,7 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     `SEO description (not written, no verified meta path): ${ir.seo.description}\n\n` +
     `Content will be written as plain core Gutenberg blocks (heading/paragraph/list/table).\n` +
     `Wrapper blocks : ${wrapperBlocksSummary}\n` +
-    `FAQ block   : ${acfFaqFields ? "real acf/faq (verified field keys for this host)" : "fallback Section (no verified acf/faq field keys for this host)"}\n` +
+    `FAQ block   : ${acfFaqFields ? "real acf/faq (field keys given for this run)" : "fallback Section (no acf/faq field keys given for this run)"}\n` +
     `Status will remain "draft" - fill-draft-apply never publishes.\n` +
     `Zero WordPress writes were made.\n`;
   await writeFile(join(options.out, "fill-draft-report.txt"), report, "utf8");

@@ -72,20 +72,21 @@ npx tsx src/cli/index.ts fill-draft-apply --run artifacts/run-1 --confirm <plan-
 
 `fill-draft-apply` only ever writes `content` with `status: "draft"` - it never publishes and never
 touches SEO/ACF meta fields (no verified write path exists for those without the site's own REST
-API for that plugin). If the target site has a verified `acf/faq` field-key mapping (see
-`VERIFIED_ACF_FAQ_FIELDS` in `src/cli/fill-draft.ts`), FAQ content is written as a real, editable
-`acf/faq` block; otherwise it falls back to a plain heading/paragraph section.
+API for that plugin).
 
 By default, `fill-draft` renders flat, plain core Gutenberg blocks (heading/paragraph/list/table) -
 these are supported by every WordPress install, so there is nothing site-specific to break. Some
-sites additionally want an outer "Container" block around the whole page, or each section wrapped in
-its own "Section" block (e.g. `hc/container` / `hc/alternate-group-section`) - using a block name a
-target site doesn't have registered trips its "unsupported block" warning in the editor, so this is
-opt-in and per-site only. `--container-block <name>` and `--section-block <name>` are independent -
-pass either one, both, or neither, depending on what that site's page actually needs.
-`VERIFIED_WRAPPER_BLOCKS` in `src/cli/fill-draft.ts` hardcodes both for hosts already verified
-against their own real page; the CLI flags let you opt any other site into one or both once you've
-verified the exact name(s) against that site's own editor.
+sites additionally want an outer "Container" block around the whole page, each section wrapped in
+its own "Section" block, and/or FAQ content written as a real, editable `acf/faq` block instead of a
+plain heading/paragraph fallback. All of these are **per-run flags, never hardcoded in source** -
+target sites for this tool are typically one-off, so baking a specific site's block names into the
+codebase would just accumulate dead config for sites that never come back. Verify the values against
+that one target site's own real page (see below), then pass them for that run only:
+
+- `--container-block <name>` and `--section-block <name>` - independent of each other, pass either
+  one, both, or neither depending on what that page actually needs.
+- `--acf-faq-repeater-key <key> --acf-faq-question-key <key> --acf-faq-answer-key <key>` - all three
+  together or none at all, since they're one repeater's field keys.
 
 A block name has the shape `namespace/block-name` (e.g. `hc/container`) - it is **not** the same
 thing as the CSS class Gutenberg puts on the rendered wrapper element (`wp-block-<namespace>-<name>`,

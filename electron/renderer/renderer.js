@@ -8,6 +8,9 @@ const passwordInput = document.getElementById("appPassword");
 const forceInput = document.getElementById("force");
 const containerBlockInput = document.getElementById("containerBlock");
 const sectionBlockInput = document.getElementById("sectionBlock");
+const acfFaqRepeaterKeyInput = document.getElementById("acfFaqRepeaterKey");
+const acfFaqQuestionKeyInput = document.getElementById("acfFaqQuestionKey");
+const acfFaqAnswerKeyInput = document.getElementById("acfFaqAnswerKey");
 const previewBtn = document.getElementById("previewBtn");
 const applyBtn = document.getElementById("applyBtn");
 const reportEl = document.getElementById("report");
@@ -24,9 +27,17 @@ function invalidatePlan() {
   applyBtn.disabled = true;
 }
 
-[targetInput, usernameInput, passwordInput, forceInput, containerBlockInput, sectionBlockInput].forEach((el) =>
-  el.addEventListener("input", invalidatePlan),
-);
+[
+  targetInput,
+  usernameInput,
+  passwordInput,
+  forceInput,
+  containerBlockInput,
+  sectionBlockInput,
+  acfFaqRepeaterKeyInput,
+  acfFaqQuestionKeyInput,
+  acfFaqAnswerKeyInput,
+].forEach((el) => el.addEventListener("input", invalidatePlan));
 
 pickBtn.addEventListener("click", async () => {
   const path = await window.api.pickDocx();
@@ -44,6 +55,12 @@ previewBtn.addEventListener("click", async () => {
     setStatus("Заповніть усі поля перед переглядом.", "error");
     return;
   }
+  const acfFaqValues = [acfFaqRepeaterKeyInput.value, acfFaqQuestionKeyInput.value, acfFaqAnswerKeyInput.value];
+  const acfFaqGiven = acfFaqValues.filter((v) => v).length;
+  if (acfFaqGiven > 0 && acfFaqGiven < 3) {
+    setStatus("Усі три поля ACF FAQ потрібно заповнити разом (або жодне).", "error");
+    return;
+  }
 
   setStatus("Читаю документ і сторінку…", "");
   previewBtn.disabled = true;
@@ -56,6 +73,9 @@ previewBtn.addEventListener("click", async () => {
       force: forceInput.checked,
       containerBlock: containerBlockInput.value || undefined,
       sectionBlock: sectionBlockInput.value || undefined,
+      acfFaqRepeaterKey: acfFaqRepeaterKeyInput.value || undefined,
+      acfFaqQuestionKey: acfFaqQuestionKeyInput.value || undefined,
+      acfFaqAnswerKey: acfFaqAnswerKeyInput.value || undefined,
     });
     if (!result.ok) {
       setStatus("Перегляд не вдався.", "error");

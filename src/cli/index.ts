@@ -67,6 +67,18 @@ program
     "--section-block <name>",
     "per-section wrapper block name (e.g. hc/alternate-group-section), verified against this target site's own real page. Independent of --container-block - pass either, both, or neither.",
   )
+  .option(
+    "--acf-faq-repeater-key <key>",
+    "acf/faq repeater field key (e.g. field_68e275671ab90), verified against this target site's own real page. Use together with --acf-faq-question-key and --acf-faq-answer-key.",
+  )
+  .option(
+    "--acf-faq-question-key <key>",
+    "acf/faq question field key, verified against this target site's own real page. Use together with --acf-faq-repeater-key and --acf-faq-answer-key.",
+  )
+  .option(
+    "--acf-faq-answer-key <key>",
+    "acf/faq answer field key, verified against this target site's own real page. Use together with --acf-faq-repeater-key and --acf-faq-question-key.",
+  )
   .action(async (opts) => {
     process.exitCode = await runFillDraftPlan({
       docx: opts.docx,
@@ -75,6 +87,9 @@ program
       force: opts.force,
       containerBlock: opts.containerBlock,
       sectionBlock: opts.sectionBlock,
+      acfFaqRepeaterKey: opts.acfFaqRepeaterKey,
+      acfFaqQuestionKey: opts.acfFaqQuestionKey,
+      acfFaqAnswerKey: opts.acfFaqAnswerKey,
     });
   });
 
