@@ -76,6 +76,26 @@ API for that plugin). If the target site has a verified `acf/faq` field-key mapp
 `VERIFIED_ACF_FAQ_FIELDS` in `src/cli/fill-draft.ts`), FAQ content is written as a real, editable
 `acf/faq` block; otherwise it falls back to a plain heading/paragraph section.
 
+By default, `fill-draft` renders flat, plain core Gutenberg blocks (heading/paragraph/list/table) -
+these are supported by every WordPress install, so there is nothing site-specific to break. Some
+sites additionally want an outer "Container" block around the whole page, or each section wrapped in
+its own "Section" block (e.g. `hc/container` / `hc/alternate-group-section`) - using a block name a
+target site doesn't have registered trips its "unsupported block" warning in the editor, so this is
+opt-in and per-site only. `--container-block <name>` and `--section-block <name>` are independent -
+pass either one, both, or neither, depending on what that site's page actually needs.
+`VERIFIED_WRAPPER_BLOCKS` in `src/cli/fill-draft.ts` hardcodes both for hosts already verified
+against their own real page; the CLI flags let you opt any other site into one or both once you've
+verified the exact name(s) against that site's own editor.
+
+A block name has the shape `namespace/block-name` (e.g. `hc/container`) - it is **not** the same
+thing as the CSS class Gutenberg puts on the rendered wrapper element (`wp-block-<namespace>-<name>`,
+visible via a browser's inspector). Passing that class in as if it were the block name produces a
+bogus block comment that WordPress will reject; `fill-draft` validates the shape of
+`--container-block`/`--section-block` up front and refuses with an explanatory error instead of
+letting a bad name reach WordPress. Find the real block name the same way as any other custom
+block: from the `<!-- wp:namespace/block-name -->` comment in an existing page's own raw saved
+content (e.g. via the REST API with `?context=edit`), never from a UI label or a CSS class.
+
 ## Desktop app - for non-technical users
 
 A minimal Electron GUI wraps `fill-draft`/`fill-draft-apply`: pick a `.docx` file, paste the page's

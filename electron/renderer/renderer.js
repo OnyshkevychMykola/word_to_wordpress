@@ -6,6 +6,8 @@ const targetInput = document.getElementById("targetUrl");
 const usernameInput = document.getElementById("username");
 const passwordInput = document.getElementById("appPassword");
 const forceInput = document.getElementById("force");
+const containerBlockInput = document.getElementById("containerBlock");
+const sectionBlockInput = document.getElementById("sectionBlock");
 const previewBtn = document.getElementById("previewBtn");
 const applyBtn = document.getElementById("applyBtn");
 const reportEl = document.getElementById("report");
@@ -22,7 +24,9 @@ function invalidatePlan() {
   applyBtn.disabled = true;
 }
 
-[targetInput, usernameInput, passwordInput, forceInput].forEach((el) => el.addEventListener("input", invalidatePlan));
+[targetInput, usernameInput, passwordInput, forceInput, containerBlockInput, sectionBlockInput].forEach((el) =>
+  el.addEventListener("input", invalidatePlan),
+);
 
 pickBtn.addEventListener("click", async () => {
   const path = await window.api.pickDocx();
@@ -50,6 +54,8 @@ previewBtn.addEventListener("click", async () => {
       username: usernameInput.value,
       appPassword: passwordInput.value,
       force: forceInput.checked,
+      containerBlock: containerBlockInput.value || undefined,
+      sectionBlock: sectionBlockInput.value || undefined,
     });
     if (!result.ok) {
       setStatus("Перегляд не вдався.", "error");

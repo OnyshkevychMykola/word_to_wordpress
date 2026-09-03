@@ -3,18 +3,24 @@ import { plainText } from "../model/article-ir.js";
 
 /**
  * Renders an ArticleIR using plain core Gutenberg blocks (heading/paragraph/
- * list/table) wrapped in this site's real "Container"/"Section" blocks
- * (hc/container, hc/alternate-group-section), captured verbatim from the
- * site's own "About Us" page (FR-013: never derive block names from UI
- * labels or guesses). Each top-level section and the FAQ becomes its own
- * hc/alternate-group-section block, matching how the site's editor expects
- * sections to be separate, independently editable blocks - not one flat run
- * of headings and paragraphs. Used by fill-draft, which only targets empty
- * or previously-generated draft pages, so there is nothing else to merge.
+ * list/table). If the caller supplies `wrapperBlocks.section` (a section
+ * block name verified against that specific target site's own real page,
+ * per FR-013: never derive block names from UI labels or guesses), each
+ * top-level section and the FAQ is additionally wrapped in that block,
+ * matching how that site's editor expects sections to be separate,
+ * independently editable blocks - not one flat run of headings and
+ * paragraphs. If `wrapperBlocks.container` is also supplied, the whole page
+ * is further wrapped in that one outer block. The two are independent: some
+ * sites want both, some want only a per-section wrapper with no outer
+ * container. Without a given field, that level of wrapping is just omitted
+ * (flat plain core blocks), since a block name verified on one site is not
+ * registered - and will trip WordPress's "unsupported block" warning - on
+ * any other site. Used by fill-draft, which only targets empty or
+ * previously-generated draft pages, so there is nothing else to merge.
  */
 
-const CONTAINER_BLOCK = "hc/container";
-const SECTION_BLOCK = "hc/alternate-group-section";
+export type WrapperBlocks = { container?: string; section?: string };
+
 const FAQ_BLOCK = "acf/faq";
 
 function esc(text: string): string {
@@ -81,22 +87,28 @@ function contentNodeHtml(node: ContentNode): string {
 }
 
 /** Byte-for-byte matches the real hc/* save markup: no blank line right inside the wrapper tag, one blank line between sibling blocks. */
-function wrapInTag(blockName: string, tag: string, className: string, children: string[]): string {
+function wrapInTag(blockName: string, tag: string, children: string[]): string {
+  const className = `wp-block-${blockName.replace("/", "-")}`;
   const inner = children.map((c) => c.trim()).join("\n\n");
   return `${open(blockName)}<${tag} class="${className}">${inner}</${tag}>\n${close(blockName)}`;
 }
 
-function wrapSection(children: string[]): string {
-  return wrapInTag(SECTION_BLOCK, "section", "wp-block-hc-alternate-group-section", children);
+/** Flattens siblings with no wrapper block - used whenever no verified wrapperBlocks exist for the target site. */
+function joinFlat(children: string[]): string {
+  return children.map((c) => c.trim()).join("\n\n");
 }
 
-function wrapContainer(children: string[]): string {
-  return wrapInTag(CONTAINER_BLOCK, "div", "wp-block-hc-container", children);
+function wrapSection(children: string[], wrapperBlocks?: WrapperBlocks): string {
+  return wrapperBlocks?.section ? wrapInTag(wrapperBlocks.section, "section", children) : joinFlat(children);
 }
 
-function sectionChildren(section: SectionNode): string[] {
+function wrapContainer(children: string[], wrapperBlocks?: WrapperBlocks): string {
+  return wrapperBlocks?.container ? wrapInTag(wrapperBlocks.container, "div", children) : joinFlat(children);
+}
+
+function sectionChildren(section: SectionNode, wrapperBlocks?: WrapperBlocks): string[] {
   const items = [heading(section.level, plainText(section.title).trim()), ...section.directContent.map(contentNodeHtml)];
-  for (const child of section.children) items.push(wrapSection(sectionChildren(child)));
+  for (const child of section.children) items.push(wrapSection(sectionChildren(child, wrapperBlocks), wrapperBlocks));
   return items;
 }
 
@@ -168,8 +180,15 @@ function faqChildren(ir: ArticleIR, acfFaqFields?: AcfFaqFieldKeys): string[] {
   return acfFaqFields ? [heading2, realFaqBlock(ir.faq, acfFaqFields)] : [heading2, ...faqAsSection(ir.faq)];
 }
 
-export function buildCoreContentHtml(ir: ArticleIR, options?: { acfFaqFields?: AcfFaqFieldKeys }): string {
-  const topBlocks = [wrapSection(welcomeChildren(ir)), ...ir.sections.map((section) => wrapSection(sectionChildren(section)))];
-  if (ir.faq) topBlocks.push(wrapSection(faqChildren(ir, options?.acfFaqFields)));
-  return wrapContainer(topBlocks);
+export function buildCoreContentHtml(
+  ir: ArticleIR,
+  options?: { acfFaqFields?: AcfFaqFieldKeys; wrapperBlocks?: WrapperBlocks },
+): string {
+  const wrapperBlocks = options?.wrapperBlocks;
+  const topBlocks = [
+    wrapSection(welcomeChildren(ir), wrapperBlocks),
+    ...ir.sections.map((section) => wrapSection(sectionChildren(section, wrapperBlocks), wrapperBlocks)),
+  ];
+  if (ir.faq) topBlocks.push(wrapSection(faqChildren(ir, options?.acfFaqFields), wrapperBlocks));
+  return wrapContainer(topBlocks, wrapperBlocks);
 }

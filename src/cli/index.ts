@@ -59,8 +59,23 @@ program
   .requiredOption("--target <url>", "target WordPress edit URL or page ID")
   .requiredOption("--out <dir>", "directory to write the plan artifacts into")
   .option("--force", "allow targeting a page that already has content (still requires status=draft)", false)
+  .option(
+    "--container-block <name>",
+    "outer container block name (e.g. hc/container), verified against this target site's own real page. Independent of --section-block - pass either, both, or neither.",
+  )
+  .option(
+    "--section-block <name>",
+    "per-section wrapper block name (e.g. hc/alternate-group-section), verified against this target site's own real page. Independent of --container-block - pass either, both, or neither.",
+  )
   .action(async (opts) => {
-    process.exitCode = await runFillDraftPlan({ docx: opts.docx, target: opts.target, out: opts.out, force: opts.force });
+    process.exitCode = await runFillDraftPlan({
+      docx: opts.docx,
+      target: opts.target,
+      out: opts.out,
+      force: opts.force,
+      containerBlock: opts.containerBlock,
+      sectionBlock: opts.sectionBlock,
+    });
   });
 
 program

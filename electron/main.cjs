@@ -65,7 +65,7 @@ ipcMain.handle("pick-docx", async () => {
 });
 
 ipcMain.handle("run-preview", async (_event, payload) => {
-  const { docxPath, targetUrl, username, appPassword, force } = payload;
+  const { docxPath, targetUrl, username, appPassword, force, containerBlock, sectionBlock } = payload;
   // Credentials only ever flow through process.env, matching the CLI's own security rule
   // (never as CLI arguments) - see src/security/credentials.ts.
   process.env.WORD_TO_WP_SITE_BASE_URL = targetUrl;
@@ -75,7 +75,7 @@ ipcMain.handle("run-preview", async (_event, payload) => {
   const outDir = path.join(runsDir(), String(Date.now()));
   const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
   const { exitCode, output } = await captureOutput(() =>
-    runFillDraftPlan({ docx: docxPath, target: targetUrl, out: outDir, force: Boolean(force) }),
+    runFillDraftPlan({ docx: docxPath, target: targetUrl, out: outDir, force: Boolean(force), containerBlock, sectionBlock }),
   );
   if (exitCode !== 0) {
     return { ok: false, message: output.trim() || "Невідома помилка під час перегляду." };

@@ -30,9 +30,11 @@ const ir: ArticleIR = {
   warnings: [],
 };
 
+const wrapperBlocks = { container: "hc/container", section: "hc/alternate-group-section" };
+
 describe("buildCoreContentHtml", () => {
-  it("nests an h3 child as its own Section block inside the parent, not flattened alongside it", () => {
-    const html = buildCoreContentHtml(ir);
+  it("nests an h3 child as its own Section block inside the parent, not flattened alongside it, when wrapperBlocks is supplied", () => {
+    const html = buildCoreContentHtml(ir, { wrapperBlocks });
     const [container] = parseGutenberg(html);
 
     expect(container!.name).toBe("hc/container");
@@ -46,5 +48,32 @@ describe("buildCoreContentHtml", () => {
     const nestedSections = parentSection.innerBlocks.filter((b) => b.name === "hc/alternate-group-section");
     expect(nestedSections).toHaveLength(1);
     expect(nestedSections[0]!.innerHTML).toContain("Lukrative Boni");
+  });
+
+  it("renders flat plain core blocks with no container/section wrapper when wrapperBlocks is omitted", () => {
+    const html = buildCoreContentHtml(ir);
+    const blocks = parseGutenberg(html);
+
+    expect(blocks.some((b) => b.name === "hc/container" || b.name === "hc/alternate-group-section")).toBe(false);
+    expect(html).toContain("Was ist BankonBet?");
+    expect(html).toContain("Lukrative Boni");
+  });
+
+  it("wraps sections without an outer container when only wrapperBlocks.section is given", () => {
+    const html = buildCoreContentHtml(ir, { wrapperBlocks: { section: "hc/alternate-group-section" } });
+    const blocks = parseGutenberg(html);
+
+    expect(blocks.some((b) => b.name === "hc/container")).toBe(false);
+    const topSections = blocks.filter((b) => b.name === "hc/alternate-group-section");
+    expect(topSections).toHaveLength(2);
+  });
+
+  it("wraps in an outer container without per-section wrapping when only wrapperBlocks.container is given", () => {
+    const html = buildCoreContentHtml(ir, { wrapperBlocks: { container: "hc/container" } });
+    const [container] = parseGutenberg(html);
+
+    expect(container!.name).toBe("hc/container");
+    expect(container!.innerBlocks.some((b) => b.name === "hc/alternate-group-section")).toBe(false);
+    expect(container!.innerHTML).toContain("Was ist BankonBet?");
   });
 });

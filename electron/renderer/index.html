@@ -49,6 +49,23 @@
         </label>
       </section>
 
+      <section class="field">
+        <label for="containerBlock">Блок-контейнер (необов'язково, лише для перевірених сайтів)</label>
+        <input id="containerBlock" type="text" placeholder="напр. hc/container" />
+      </section>
+
+      <section class="field">
+        <label for="sectionBlock">Блок-секція (необов'язково, лише для перевірених сайтів)</label>
+        <input id="sectionBlock" type="text" placeholder="напр. hc/alternate-group-section" />
+        <p class="hint small">
+          Поля незалежні — можна заповнити лише одне з них (напр. лише секцію, без контейнера).
+          Заповнюйте лише якщо назва блоку підтверджена на реальній сторінці цього сайту (у сирому
+          HTML збереженого блоку, вигляд "namespace/назва", напр. "hc/container") — це НЕ CSS-клас
+          типу "wp-block-…", який видно в інспекторі браузера. Якщо не заповнено — вміст
+          запишеться простими стандартними блоками, які підтримує будь-який сайт.
+        </p>
+      </section>
+
       <section class="actions">
         <button id="previewBtn" type="button">Переглянути</button>
         <button id="applyBtn" type="button" disabled>Записати в WordPress</button>
