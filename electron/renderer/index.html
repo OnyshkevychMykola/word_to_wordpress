@@ -9,94 +9,159 @@
   <body>
     <main>
       <h1>Word → WordPress</h1>
-      <p class="hint">
-        Наповнює вибрану сторінку WordPress вмістом з .docx файлу. Сторінка завжди залишається
-        чернеткою (draft) — публікація ніколи не відбувається автоматично.
-      </p>
+      <nav class="appTabBar" aria-label="Розділи">
+        <button id="wordTabButton" class="appTabButton appTabButtonActive" type="button">Word</button>
+        <button id="pageTabButton" class="appTabButton" type="button">Сторінка</button>
+        <button id="settingsTabButton" class="appTabButton" type="button">Налаштування</button>
+      </nav>
 
-      <section class="field">
-        <label for="docxPath">Файл Word (.docx)</label>
-        <div class="row">
-          <input id="docxPath" type="text" readonly placeholder="Файл не обрано" />
-          <button id="pickBtn" type="button">Обрати файл…</button>
-        </div>
-      </section>
-
-      <section class="field">
-        <label for="targetUrl">Посилання на сторінку в адмінці WordPress</label>
-        <input
-          id="targetUrl"
-          type="text"
-          placeholder="https://site.com/wp-admin/post.php?post=123&action=edit"
-        />
-      </section>
-
-      <section class="field">
-        <label for="username">Ім'я користувача WordPress</label>
-        <input id="username" type="text" placeholder="admin" />
-      </section>
-
-      <section class="field">
-        <label for="appPassword">Application Password</label>
-        <input id="appPassword" type="password" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx" />
-        <p class="hint small">Це не звичайний пароль від адмінки — Application Password створюється в профілі користувача WordPress.</p>
-      </section>
-
-      <section class="field checkbox-field">
-        <label>
-          <input id="force" type="checkbox" />
-          Дозволити перезапис сторінки, яка вже має вміст (все одно запишеться лише як чернетка)
-        </label>
-      </section>
-
-      <section class="field">
-        <label for="containerBlock">Блок-контейнер (необов'язково)</label>
-        <input id="containerBlock" type="text" placeholder="напр. hc/container" />
-      </section>
-
-      <section class="field">
-        <label for="sectionBlock">Блок-секція (необов'язково)</label>
-        <input id="sectionBlock" type="text" placeholder="напр. hc/alternate-group-section" />
-        <p class="hint small">
-          Поля незалежні — можна заповнити лише одне з них (напр. лише секцію, без контейнера).
-          Заповнюйте лише якщо назва блоку підтверджена на реальній сторінці саме цього сайту (у
-          сирому HTML збереженого блоку, вигляд "namespace/назва", напр. "hc/container") — це НЕ
-          CSS-клас типу "wp-block-…", який видно в інспекторі браузера. Перевіряти потрібно щоразу
-          для нового сайту — ці значення ніде не запам'ятовуються між запусками. Якщо не
-          заповнено — вміст запишеться простими стандартними блоками, які підтримує будь-який сайт.
+      <section id="wordScreen">
+        <p class="hint">
+          Наповнює вибрану чернетку вмістом з .docx. Логін береться з налаштувань. Сторінка завжди
+          залишається чернеткою.
         </p>
+
+        <section class="field">
+          <label for="docxPath">Файл Word (.docx)</label>
+          <div class="row">
+            <input id="docxPath" type="text" readonly placeholder="Файл не обрано" />
+            <button id="pickBtn" type="button">Обрати файл…</button>
+          </div>
+        </section>
+
+        <section class="field">
+          <label for="targetUrl">Посилання на сторінку в адмінці WordPress</label>
+          <input id="targetUrl" type="text" placeholder="https://site.com/wp-admin/post.php?post=123&action=edit" />
+        </section>
+
+        <section class="field checkbox-field">
+          <label>
+            <input id="force" type="checkbox" />
+            Дозволити перезапис сторінки, яка вже має вміст (все одно запишеться лише як чернетка)
+          </label>
+        </section>
+
+        <section class="field">
+          <label for="containerBlock">Блок-контейнер (необов'язково)</label>
+          <input id="containerBlock" type="text" placeholder="напр. hc/container" />
+        </section>
+
+        <section class="field">
+          <label for="sectionBlock">Блок-секція (необов'язково)</label>
+          <input id="sectionBlock" type="text" placeholder="напр. hc/alternate-group-section" />
+          <p class="hint small">
+            Поля незалежні. Заповнюйте лише якщо назва блоку підтверджена на реальній сторінці цього
+            сайту (вигляд namespace/назва). Якщо не заповнено, вміст запишеться стандартними блоками.
+          </p>
+        </section>
+
+        <section class="field">
+          <label for="acfFaqRepeaterKey">ACF FAQ — ключ репітера (необов'язково)</label>
+          <input id="acfFaqRepeaterKey" type="text" placeholder="напр. field_68e275671ab90" />
+        </section>
+
+        <section class="field">
+          <label for="acfFaqQuestionKey">ACF FAQ — ключ поля "питання" (необов'язково)</label>
+          <input id="acfFaqQuestionKey" type="text" placeholder="напр. field_68e275771ab91" />
+        </section>
+
+        <section class="field">
+          <label for="acfFaqAnswerKey">ACF FAQ — ключ поля "відповідь" (необов'язково)</label>
+          <input id="acfFaqAnswerKey" type="text" placeholder="напр. field_68e2757f1ab92" />
+          <p class="hint small">Усі три ACF-поля потрібно заповнити разом або не заповнювати жодного.</p>
+        </section>
+
+        <section class="actions">
+          <button id="previewBtn" type="button">Переглянути</button>
+          <button id="applyBtn" class="primaryActionButton" type="button" disabled>Записати в WordPress</button>
+        </section>
+
+        <p id="status" class="status"></p>
+        <section class="field">
+          <label for="report">Звіт</label>
+          <textarea id="report" readonly placeholder="Тут з'явиться звіт після перегляду"></textarea>
+        </section>
       </section>
 
-      <section class="field">
-        <label for="acfFaqRepeaterKey">ACF FAQ — ключ репітера (необов'язково)</label>
-        <input id="acfFaqRepeaterKey" type="text" placeholder="напр. field_68e275671ab90" />
-      </section>
-
-      <section class="field">
-        <label for="acfFaqQuestionKey">ACF FAQ — ключ поля "питання" (необов'язково)</label>
-        <input id="acfFaqQuestionKey" type="text" placeholder="напр. field_68e275771ab91" />
-      </section>
-
-      <section class="field">
-        <label for="acfFaqAnswerKey">ACF FAQ — ключ поля "відповідь" (необов'язково)</label>
-        <input id="acfFaqAnswerKey" type="text" placeholder="напр. field_68e2757f1ab92" />
-        <p class="hint small">
-          Усі три ACF-поля потрібно заповнити разом (або жодного) — це ключі одного репітера,
-          підтверджені на реальній сторінці саме цього сайту. Без них FAQ запишеться як звичайні
-          блоки заголовок/текст, які підтримує будь-який сайт.
+      <section id="pageScreen" hidden>
+        <p class="hint">
+          Знімає текст публічної сторінки і записує його в порожню чернетку. Можна лишити оригінал
+          або переказати його через ШІ. Публікації немає.
         </p>
+
+        <section class="field">
+          <label for="pageSourceUrl">Адреса сторінки-джерела</label>
+          <input id="pageSourceUrl" type="text" placeholder="https://example.com/page" />
+        </section>
+
+        <section class="field">
+          <label for="pageTargetUrl">Посилання на порожню чернетку</label>
+          <input id="pageTargetUrl" type="text" placeholder="https://site.com/wp-admin/post.php?post=123&action=edit" />
+        </section>
+
+        <section class="field checkbox-field">
+          <label>
+            <input id="pageUseAi" type="checkbox" checked />
+            Переказати через ШІ
+          </label>
+        </section>
+
+        <section class="field checkbox-field">
+          <label>
+            <input id="pageWriteNow" type="checkbox" />
+            Одразу записати в чернетку
+          </label>
+        </section>
+
+        <section class="actions">
+          <button id="pagePreviewButton" type="button">Переглянути</button>
+          <button id="pageWriteButton" class="primaryActionButton" type="button" disabled>Записати в WordPress</button>
+        </section>
+
+        <p id="pageStatus" class="status"></p>
+        <section class="field">
+          <label for="pageReport">Звіт</label>
+          <textarea id="pageReport" readonly placeholder="Тут з'явиться звіт після перегляду"></textarea>
+        </section>
       </section>
 
-      <section class="actions">
-        <button id="previewBtn" type="button">Переглянути</button>
-        <button id="applyBtn" type="button" disabled>Записати в WordPress</button>
-      </section>
+      <section id="settingsScreen" hidden>
+        <p class="hint">Ці значення зберігаються лише на цьому комп'ютері і не потрапляють у звіт.</p>
 
-      <p id="status" class="status"></p>
-
-      <section class="field">
-        <label for="report">Звіт</label>
-        <textarea id="report" readonly placeholder="Тут з'явиться звіт після перегляду"></textarea>
+        <section class="field">
+          <label for="settingsSiteUrl">Сайт WordPress</label>
+          <input id="settingsSiteUrl" type="text" placeholder="https://site.com" />
+        </section>
+        <section class="field">
+          <label for="settingsUsername">Ім'я користувача WordPress</label>
+          <input id="settingsUsername" type="text" placeholder="admin" />
+        </section>
+        <section class="field">
+          <label for="settingsAppPassword">Application Password</label>
+          <input id="settingsAppPassword" type="password" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx" />
+          <p class="hint small">Це не звичайний пароль від адмінки. Його створюють у профілі користувача WordPress.</p>
+        </section>
+        <section class="field">
+          <label for="settingsLlmBaseUrl">Адреса API моделі</label>
+          <input id="settingsLlmBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
+        </section>
+        <section class="field">
+          <label for="settingsLlmApiKey">Ключ API</label>
+          <input id="settingsLlmApiKey" type="password" />
+        </section>
+        <section class="field">
+          <label for="settingsLlmModel">Модель</label>
+          <input id="settingsLlmModel" type="text" placeholder="gpt-5-mini" />
+        </section>
+        <section class="field">
+          <label for="settingsLlmTemperature">Температура (необов'язково)</label>
+          <input id="settingsLlmTemperature" type="text" placeholder="порожньо — не надсилати" />
+          <p class="hint small">Деякі моделі приймають лише значення за замовчуванням. Тоді поле краще лишити порожнім.</p>
+        </section>
+        <section class="actions">
+          <button id="settingsSaveButton" class="primaryActionButton" type="button">Зберегти</button>
+        </section>
+        <p id="settingsStatus" class="status"></p>
       </section>
     </main>
     <script src="renderer.js"></script>

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseDocx } from "../docx/parse.js";
+import type { ArticleIR } from "../model/article-ir.js";
 import { ImportValidationError } from "../model/validation.js";
 import { renderInspectReport } from "../report/render-report.js";
 import { loadWordPressCredentials, MissingCredentialsError } from "../security/credentials.js";
@@ -48,7 +49,8 @@ function blockNameError(fieldName: string, value: string): string | null {
  * produced below.
  */
 export type FillDraftPlanOptions = {
-  docx: string;
+  docx?: string;
+  ir?: string;
   target: string;
   out: string;
   force?: boolean;
@@ -59,16 +61,56 @@ export type FillDraftPlanOptions = {
   acfFaqAnswerKey?: string;
 };
 
+export class FillDraftSourceError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "FillDraftSourceError";
+  }
+}
+
+function assertArticleIr(value: unknown): ArticleIR {
+  if (!value || typeof value !== "object") throw new FillDraftSourceError("article-ir.json must be an object.");
+  const ir = value as ArticleIR;
+  if (!ir.seo || typeof ir.seo.title !== "string" || typeof ir.seo.description !== "string") {
+    throw new FillDraftSourceError("article-ir.json is missing seo.title or seo.description.");
+  }
+  if (!ir.welcome || !Array.isArray(ir.sections) || !ir.source) {
+    throw new FillDraftSourceError("article-ir.json is missing welcome, sections, or source.");
+  }
+  return ir;
+}
+
+/** Loads either a DOCX (parsed) or a ready article-ir.json. Exactly one of the two paths must be set. */
+export async function loadFillDraftArticle(options: { docx?: string; ir?: string }): Promise<ArticleIR> {
+  if (Boolean(options.docx) === Boolean(options.ir)) {
+    throw new FillDraftSourceError("Pass exactly one of --docx or --ir.");
+  }
+  if (options.ir) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(await readFile(options.ir, "utf8")) as unknown;
+    } catch (error) {
+      const message = error instanceof SyntaxError ? error.message : `Cannot read ${options.ir}`;
+      throw new FillDraftSourceError(`article-ir.json is not valid JSON: ${message}`);
+    }
+    return assertArticleIr(parsed);
+  }
+  return parseDocx(options.docx!, await readFile(options.docx!));
+}
+
 export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<number> {
   loadEnvFile();
 
-  const buffer = await readFile(options.docx);
   let ir;
   try {
-    ir = await parseDocx(options.docx, buffer);
+    ir = await loadFillDraftArticle(options);
   } catch (error) {
     if (error instanceof ImportValidationError) {
       process.stderr.write(`FAIL parsing DOCX: ${error.code}\n${error.message}\n`);
+      return 1;
+    }
+    if (error instanceof FillDraftSourceError) {
+      process.stderr.write(`${error.message}\n`);
       return 1;
     }
     throw error;

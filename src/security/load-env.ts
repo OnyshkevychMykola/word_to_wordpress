@@ -16,7 +16,7 @@ export function loadEnvFile(filePath = resolve(process.cwd(), ".env")): void {
     const eq = line.indexOf("=");
     if (eq <= 0) continue;
     const key = line.slice(0, eq).trim();
-    if (process.env[key]) continue;
+    if (process.env[key] !== undefined) continue;
     let value = line.slice(eq + 1).trim();
     if (
       (value.startsWith('"') && value.endsWith('"')) ||

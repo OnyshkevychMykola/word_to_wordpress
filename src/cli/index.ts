@@ -4,7 +4,9 @@ import { runApply } from "./apply.js";
 import { runDryRun } from "./dry-run.js";
 import { runFillDraftApply } from "./fill-draft-apply.js";
 import { runFillDraftPlan } from "./fill-draft.js";
+import { runImportUrl } from "./import-url.js";
 import { runInspect } from "./inspect.js";
+import { runRewrite } from "./rewrite.js";
 import { runVerify } from "./verify.js";
 
 const program = new Command();
@@ -52,10 +54,11 @@ program
 program
   .command("fill-draft")
   .description(
-    "Plan filling an EMPTY draft page with plain core-block content from a DOCX. Refuses if the target has any " +
-      "content or isn't a draft. No WordPress writes. No SEO/meta writes ever (no verified path).",
+    "Plan filling an EMPTY draft page with plain core-block content from a DOCX or an article-ir.json file. " +
+      "Refuses if the target has any content or isn't a draft. No WordPress writes. No SEO/meta writes ever (no verified path).",
   )
-  .requiredOption("--docx <path>", "path to the source .docx file")
+  .option("--docx <path>", "path to the source .docx file. Mutually exclusive with --ir.")
+  .option("--ir <path>", "path to article-ir.json produced by rewrite (or inspect). Mutually exclusive with --docx.")
   .requiredOption("--target <url>", "target WordPress edit URL or page ID")
   .requiredOption("--out <dir>", "directory to write the plan artifacts into")
   .option("--force", "allow targeting a page that already has content (still requires status=draft)", false)
@@ -82,6 +85,7 @@ program
   .action(async (opts) => {
     process.exitCode = await runFillDraftPlan({
       docx: opts.docx,
+      ir: opts.ir,
       target: opts.target,
       out: opts.out,
       force: opts.force,
@@ -100,6 +104,27 @@ program
   .requiredOption("--confirm <hash>", "the exact plan hash printed by fill-draft")
   .action(async (opts) => {
     process.exitCode = await runFillDraftApply({ run: opts.run, confirm: opts.confirm });
+  });
+
+program
+  .command("rewrite")
+  .description("Fetch one public HTML page, paraphrase its text, and write an ArticleIR. No WordPress access.")
+  .requiredOption("--url <url>", "public http(s) page to read")
+  .requiredOption("--out <dir>", "directory to write article-ir.json, source-article.json, and the report")
+  .option("--lang <language>", "language for the paraphrased text. Defaults to the language of the source.")
+  .action(async (opts) => {
+    process.exitCode = await runRewrite({ url: opts.url, out: opts.out, lang: opts.lang });
+  });
+
+program
+  .command("import-url")
+  .description("Paraphrase one public page and write it into an empty WordPress draft. Never publishes.")
+  .requiredOption("--url <url>", "public http(s) page to read")
+  .requiredOption("--target <url>", "target WordPress edit URL or page ID. The page must be an empty draft.")
+  .requiredOption("--out <dir>", "directory for the rewrite and fill-draft artifacts")
+  .option("--lang <language>", "language for the paraphrased text. Defaults to the language of the source.")
+  .action(async (opts) => {
+    process.exitCode = await runImportUrl({ url: opts.url, target: opts.target, out: opts.out, lang: opts.lang });
   });
 
 program.parseAsync(process.argv).catch((error: unknown) => {

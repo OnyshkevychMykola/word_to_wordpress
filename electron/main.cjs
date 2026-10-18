@@ -4,6 +4,16 @@ const fs = require("node:fs");
 
 let win;
 
+const emptySettings = {
+  siteBaseUrl: "",
+  username: "",
+  appPassword: "",
+  llmBaseUrl: "",
+  llmApiKey: "",
+  llmModel: "",
+  llmTemperature: "",
+};
+
 function createWindow() {
   win = new BrowserWindow({
     width: 860,
@@ -32,6 +42,54 @@ function runsDir() {
   return dir;
 }
 
+function settingsPath() {
+  return path.join(app.getPath("userData"), "settings.json");
+}
+
+function readSettings() {
+  try {
+    const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
+    return { ...emptySettings, ...parsed };
+  } catch {
+    return { ...emptySettings };
+  }
+}
+
+function writeSettings(input) {
+  const next = { ...emptySettings };
+  for (const key of Object.keys(emptySettings)) {
+    next[key] = String(input?.[key] ?? "").trim();
+  }
+  fs.mkdirSync(app.getPath("userData"), { recursive: true });
+  fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");
+  return next;
+}
+
+function applySettingsEnv(settings) {
+  process.env.WORD_TO_WP_SITE_BASE_URL = settings.siteBaseUrl;
+  process.env.WORD_TO_WP_USERNAME = settings.username;
+  process.env.WORD_TO_WP_APPLICATION_PASSWORD = settings.appPassword;
+  process.env.WORD_TO_WP_LLM_BASE_URL = settings.llmBaseUrl;
+  process.env.WORD_TO_WP_LLM_API_KEY = settings.llmApiKey;
+  process.env.WORD_TO_WP_LLM_MODEL = settings.llmModel;
+  process.env.WORD_TO_WP_LLM_TEMPERATURE = settings.llmTemperature;
+}
+
+function redact(text, settings) {
+  let out = String(text);
+  for (const secret of [settings.appPassword, settings.llmApiKey]) {
+    if (secret) out = out.split(secret).join("[REDACTED]");
+  }
+  return out;
+}
+
+function missingWordPress(settings) {
+  if (!settings.siteBaseUrl || !settings.username || !settings.appPassword) {
+    return "Заповніть сайт, ім'я користувача і Application Password у налаштуваннях.";
+  }
+  return null;
+}
+
 /** Runs one of the existing CLI entry points and captures what it prints, without changing those functions. */
 async function captureOutput(fn) {
   let buffer = "";
@@ -54,6 +112,10 @@ async function captureOutput(fn) {
   }
 }
 
+ipcMain.handle("load-settings", () => readSettings());
+
+ipcMain.handle("save-settings", (_event, input) => writeSettings(input));
+
 ipcMain.handle("pick-docx", async () => {
   const result = await dialog.showOpenDialog(win, {
     title: "Оберіть файл .docx",
@@ -65,11 +127,14 @@ ipcMain.handle("pick-docx", async () => {
 });
 
 ipcMain.handle("run-preview", async (_event, payload) => {
+  const settings = readSettings();
+  const missing = missingWordPress(settings);
+  if (missing) return { ok: false, message: missing };
+  applySettingsEnv(settings);
+
   const {
     docxPath,
     targetUrl,
-    username,
-    appPassword,
     force,
     containerBlock,
     sectionBlock,
@@ -77,11 +142,6 @@ ipcMain.handle("run-preview", async (_event, payload) => {
     acfFaqQuestionKey,
     acfFaqAnswerKey,
   } = payload;
-  // Credentials only ever flow through process.env, matching the CLI's own security rule
-  // (never as CLI arguments) - see src/security/credentials.ts.
-  process.env.WORD_TO_WP_SITE_BASE_URL = targetUrl;
-  process.env.WORD_TO_WP_USERNAME = username;
-  process.env.WORD_TO_WP_APPLICATION_PASSWORD = appPassword;
 
   const outDir = path.join(runsDir(), String(Date.now()));
   const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
@@ -99,16 +159,62 @@ ipcMain.handle("run-preview", async (_event, payload) => {
     }),
   );
   if (exitCode !== 0) {
-    return { ok: false, message: output.trim() || "Невідома помилка під час перегляду." };
+    return { ok: false, message: redact(output.trim() || "Невідома помилка під час перегляду.", settings) };
   }
   const plan = JSON.parse(fs.readFileSync(path.join(outDir, "fill-draft-plan.json"), "utf8"));
   const report = fs.readFileSync(path.join(outDir, "fill-draft-report.txt"), "utf8");
-  return { ok: true, outDir, planHash: plan.planHash, report };
+  return { ok: true, outDir, planHash: plan.planHash, report: redact(report, settings) };
+});
+
+ipcMain.handle("run-page", async (_event, payload) => {
+  const settings = readSettings();
+  try {
+    const missing = missingWordPress(settings);
+    if (missing) return { ok: false, message: missing };
+    if (payload.useAi && (!settings.llmBaseUrl || !settings.llmApiKey || !settings.llmModel)) {
+      return { ok: false, message: "Для переказу через ШІ заповніть адресу API, ключ і модель у налаштуваннях." };
+    }
+    applySettingsEnv(settings);
+
+    const outDir = path.join(runsDir(), String(Date.now()));
+    const rewriteModule = await import("../dist/cli/rewrite.js");
+    const collect = payload.useAi ? rewriteModule.runRewrite : rewriteModule.runExtractUrl;
+    const collected = await captureOutput(() => collect({ url: payload.sourceUrl, out: outDir }));
+    if (collected.exitCode !== 0) {
+      return { ok: false, message: redact(collected.output.trim() || "Не вдалося зібрати сторінку.", settings) };
+    }
+
+    const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
+    const planned = await captureOutput(() =>
+      runFillDraftPlan({
+        ir: path.join(outDir, "article-ir.json"),
+        target: payload.targetUrl,
+        out: outDir,
+      }),
+    );
+    if (planned.exitCode !== 0) {
+      return { ok: false, message: redact(planned.output.trim() || "Не вдалося підготувати чернетку.", settings) };
+    }
+    const plan = JSON.parse(fs.readFileSync(path.join(outDir, "fill-draft-plan.json"), "utf8"));
+    const report = fs.readFileSync(path.join(outDir, "fill-draft-report.txt"), "utf8");
+    return { ok: true, outDir, planHash: plan.planHash, report: redact(report, settings) };
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "Не вдалося зібрати сторінку.";
+    return { ok: false, message: redact(message, settings) };
+  }
 });
 
 ipcMain.handle("run-apply", async (_event, payload) => {
+  const settings = readSettings();
+  const missing = missingWordPress(settings);
+  if (missing) return { ok: false, message: missing };
+  applySettingsEnv(settings);
+
   const { outDir, confirmHash } = payload;
   const { runFillDraftApply } = await import("../dist/cli/fill-draft-apply.js");
   const { exitCode, output } = await captureOutput(() => runFillDraftApply({ run: outDir, confirm: confirmHash }));
-  return { ok: exitCode === 0, message: output.trim() || (exitCode === 0 ? "Готово." : "Невідома помилка під час запису.") };
+  return {
+    ok: exitCode === 0,
+    message: redact(output.trim() || (exitCode === 0 ? "Готово." : "Невідома помилка під час запису."), settings),
+  };
 });

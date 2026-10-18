@@ -95,17 +95,21 @@ button:disabled {
   margin: 20px 0 12px;
 }
 
-#previewBtn {
-  border-color: #57606a;
+.appTabBar {
+  display: flex;
+  gap: 8px;
+  margin: 16px 0 20px;
 }
 
-#applyBtn {
+.appTabButtonActive,
+.primaryActionButton {
   background: #2f6feb;
   border-color: #2f6feb;
   color: #fff;
 }
 
-#applyBtn:hover:not(:disabled) {
+.appTabButtonActive:hover:not(:disabled),
+.primaryActionButton:hover:not(:disabled) {
   background: #2559c2;
 }
 

@@ -90,6 +90,8 @@ export type ArticleIR = {
     sha256: string;
     byteSize: number;
     importedAt: string;
+    origin?: "docx" | "url";
+    pageUrl?: string;
   };
   seo: {
     title: string;

@@ -29,6 +29,32 @@ npm test
 npm run typecheck
 ```
 
+## rewrite - paraphrase one public page
+
+Reads a single public `http(s)` URL, keeps the article text (headings, paragraphs, lists, tables),
+and asks an OpenAI-compatible chat model to paraphrase each text leaf without adding or dropping
+sections. Images are ignored. Nothing is written to WordPress.
+
+```bash
+npx tsx src/cli/index.ts rewrite --url "https://example.com/page" --out artifacts/rewrite-1
+```
+
+Requires `WORD_TO_WP_LLM_BASE_URL`, `WORD_TO_WP_LLM_API_KEY`, and `WORD_TO_WP_LLM_MODEL` in `.env`.
+Optional `--lang` forces the output language; otherwise the source language is kept.
+
+The command writes `article-ir.json`. Pass that file to `fill-draft --ir` when you are ready to
+fill an empty draft, or use `import-url` to paraphrase and write the draft in one step.
+`rewrite`, `fill-draft`, and `fill-draft-apply` stay as separate commands.
+
+```bash
+npx tsx src/cli/index.ts import-url \
+  --url "https://example.com/page" \
+  --target "https://developsnow.com/wp-admin/post.php?post=74&action=edit" \
+  --out artifacts/import-1
+```
+
+`import-url` still refuses a published page or a draft that already has content, and it never publishes.
+
 ## inspect - read a DOCX only
 
 No WordPress access at all; just parses the file and prints/report what it found.
@@ -61,11 +87,14 @@ will report `meta-write-unverified` and stop short of a full apply.
 
 ## fill-draft / fill-draft-apply - fill a brand-new empty draft
 
-For a page with no existing content, there's nothing to merge, so this renders the DOCX as plain
-Gutenberg blocks instead and refuses to touch anything that isn't an empty (or `--force`d) draft:
+For a page with no existing content, there's nothing to merge, so this renders the DOCX (or an
+`article-ir.json` from `rewrite`) as plain Gutenberg blocks and refuses to touch anything that isn't
+an empty (or `--force`d) draft. Pass exactly one of `--docx` or `--ir`.
 
 ```bash
 npx tsx src/cli/index.ts fill-draft --docx test.docx --target "<edit-url-or-page-id>" --out artifacts/run-1
+
+npx tsx src/cli/index.ts fill-draft --ir artifacts/rewrite-1/article-ir.json --target "<edit-url-or-page-id>" --out artifacts/run-1
 
 npx tsx src/cli/index.ts fill-draft-apply --run artifacts/run-1 --confirm <plan-hash-from-above>
 ```
@@ -115,8 +144,10 @@ SmartScreen will warn on first run ("Докладніше" → "Виконати
 ## Project layout
 
 ```
-src/cli/          command entry points (inspect, dry-run, apply, verify, fill-draft, fill-draft-apply)
+src/cli/          command entry points (inspect, rewrite, dry-run, apply, verify, fill-draft, fill-draft-apply)
 src/docx/         DOCX parsing and preflight validation
+src/html/         public page fetch and article extraction
+src/ai/           paraphrase provider and leaf checks
 src/model/        canonical, site-neutral ArticleIR
 src/transform/    ArticleIR -> Gutenberg block HTML
 src/wordpress/    REST read/write, block parsing, managed-region logic, site profiles
