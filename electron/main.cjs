@@ -12,6 +12,7 @@ const emptySettings = {
   llmApiKey: "",
   llmModel: "",
   llmTemperature: "",
+  paraphrasePrompt: "",
 };
 
 function createWindow() {
@@ -112,7 +113,14 @@ async function captureOutput(fn) {
   }
 }
 
-ipcMain.handle("load-settings", () => readSettings());
+ipcMain.handle("load-settings", async () => {
+  const settings = readSettings();
+  if (!settings.paraphrasePrompt.trim()) {
+    const { DEFAULT_PARAPHRASE_PROMPT } = await import("../dist/ai/paraphrase.js");
+    settings.paraphrasePrompt = DEFAULT_PARAPHRASE_PROMPT;
+  }
+  return settings;
+});
 
 ipcMain.handle("save-settings", (_event, input) => writeSettings(input));
 
@@ -179,7 +187,9 @@ ipcMain.handle("run-page", async (_event, payload) => {
     const outDir = path.join(runsDir(), String(Date.now()));
     const rewriteModule = await import("../dist/cli/rewrite.js");
     const collect = payload.useAi ? rewriteModule.runRewrite : rewriteModule.runExtractUrl;
-    const collected = await captureOutput(() => collect({ url: payload.sourceUrl, out: outDir }));
+    const collected = await captureOutput(() =>
+      collect({ url: payload.sourceUrl, out: outDir, prompt: settings.paraphrasePrompt }),
+    );
     if (collected.exitCode !== 0) {
       return { ok: false, message: redact(collected.output.trim() || "Не вдалося зібрати сторінку.", settings) };
     }

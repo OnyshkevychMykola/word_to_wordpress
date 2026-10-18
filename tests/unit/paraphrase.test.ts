@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ParaphraseError, collectLeaves, paraphraseArticle } from "../../src/ai/paraphrase.js";
+import { DEFAULT_PARAPHRASE_PROMPT, ParaphraseError, collectLeaves, paraphraseArticle } from "../../src/ai/paraphrase.js";
 import type { RewriteProvider } from "../../src/ai/rewrite-provider.js";
 import type { SourceArticle } from "../../src/html/extract-article.js";
 import { sourceArticleToIr } from "../../src/html/to-article-ir.js";
@@ -29,6 +29,34 @@ describe("paraphraseArticle", () => {
     expect(rewritten.sections).toHaveLength(ir.sections.length);
     expect(rewritten.seo.title).toBe("Edited Welcome bonus");
     expect(ir.seo.title).toBe("Welcome bonus");
+  });
+
+  it("sends a saved prompt instead of the built-in one", async () => {
+    const ir = sampleIr();
+    let system = "";
+    const provider: RewriteProvider = {
+      async complete(request) {
+        system = request.system;
+        const leaves = collectLeaves(ir).map((leaf) => ({ ...leaf, text: leaf.text }));
+        return { content: JSON.stringify({ leaves }) };
+      },
+    };
+    await paraphraseArticle(ir, provider, { prompt: "Use the house tone." });
+    expect(system).toBe("Use the house tone.");
+    expect(system).not.toContain(DEFAULT_PARAPHRASE_PROMPT);
+  });
+
+  it("uses the built-in prompt when no custom text is saved", async () => {
+    const ir = sampleIr();
+    let system = "";
+    const provider: RewriteProvider = {
+      async complete(request) {
+        system = request.system;
+        return { content: JSON.stringify({ leaves: collectLeaves(ir) }) };
+      },
+    };
+    await paraphraseArticle(ir, provider, { prompt: "   " });
+    expect(system).toBe(DEFAULT_PARAPHRASE_PROMPT);
   });
 
   it("rejects a response that drops a leaf", async () => {

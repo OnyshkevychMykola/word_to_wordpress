@@ -158,6 +158,11 @@
           <input id="settingsLlmTemperature" type="text" placeholder="порожньо — не надсилати" />
           <p class="hint small">Деякі моделі приймають лише значення за замовчуванням. Тоді поле краще лишити порожнім.</p>
         </section>
+        <section class="field">
+          <label for="settingsParaphrasePrompt">Промпт переказу</label>
+          <textarea id="settingsParaphrasePrompt" spellcheck="false"></textarea>
+          <p class="hint small">Цей текст іде в модель під час переказу. Зберігається лише поточна версія. Порожнє поле після збереження знову ставить стандартний промпт. Останні рядки про JSON краще не прибирати, інакше переказ не збережеться.</p>
+        </section>
         <section class="actions">
           <button id="settingsSaveButton" class="primaryActionButton" type="button">Зберегти</button>
         </section>

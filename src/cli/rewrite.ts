@@ -14,6 +14,7 @@ export type RewriteOptions = {
   url: string;
   out: string;
   lang?: string;
+  prompt?: string;
 };
 
 async function prepareArticle(url: string): Promise<{ article: Awaited<ReturnType<typeof extractArticle>>; skeleton: ReturnType<typeof sourceArticleToIr> } | number> {
@@ -92,7 +93,7 @@ export async function runRewrite(options: RewriteOptions): Promise<number> {
 
   let ir;
   try {
-    ir = await paraphraseArticle(prepared.skeleton, provider, { lang: options.lang });
+    ir = await paraphraseArticle(prepared.skeleton, provider, { lang: options.lang, prompt: options.prompt });
   } catch (error) {
     if (error instanceof ParaphraseError) {
       process.stderr.write(`FAIL paraphrasing: ${error.code}\n${error.message}\n`);

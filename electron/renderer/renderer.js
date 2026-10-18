@@ -190,6 +190,7 @@ const settingsFields = {
   llmApiKey: document.getElementById("settingsLlmApiKey"),
   llmModel: document.getElementById("settingsLlmModel"),
   llmTemperature: document.getElementById("settingsLlmTemperature"),
+  paraphrasePrompt: document.getElementById("settingsParaphrasePrompt"),
 };
 
 async function loadSettingsForm() {
