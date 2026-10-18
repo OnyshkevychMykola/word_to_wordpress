@@ -76,4 +76,104 @@ describe("buildCoreContentHtml", () => {
     expect(container!.innerBlocks.some((b) => b.name === "hc/alternate-group-section")).toBe(false);
     expect(container!.innerHTML).toContain("Was ist BankonBet?");
   });
+
+  it("writes TC review FAQ markup inside the hc section", () => {
+    const html = buildCoreContentHtml(withFaq(), {
+      wrapperBlocks: { container: "hc/container", section: "hc/alternate-group-section" },
+      faqMarkup: "tc-review",
+    });
+    expect(html).toContain("wp:hc/container");
+    expect(html).toContain("wp:acf/faq");
+    expect(html).toContain('"field_68e275771ab91":"What is the bonus?"');
+    expect(html).toContain('"field_68e2757f1ab92":"100 free spins."');
+    expect(html).toContain('"6ad4fcab66861"');
+    expect(html).not.toContain("wp:html");
+  });
+
+  it("writes Jupiter FAQ markup in an hb section and no container", () => {
+    const html = buildCoreContentHtml(withFaq(), {
+      wrapperBlocks: { section: "hb/g-section" },
+      faqMarkup: "jupiter",
+    });
+    expect(html).toContain("wp:hb/g-section");
+    expect(html).not.toContain("wp:hc/container");
+    expect(html).toContain("wp:acf/faq");
+    expect(html).toContain('"field_634fc77a8a77b":"What is the bonus?"');
+    expect(html).toContain('"field_634fc78b8a77c":"100 free spins."');
+    expect(html).not.toContain("wp:html");
+  });
+
+  it("puts the text before the first table into a middle media block and keeps bold words", () => {
+    const section = {
+      ...parent,
+      directContent: [
+        {
+          type: "paragraph" as const,
+          content: [
+            { text: "First ", marks: [] },
+            { text: "bonus", marks: [{ type: "strong" as const }] },
+          ],
+          sourceRef: "p1",
+        },
+        { type: "paragraph" as const, content: [{ text: "Second paragraph.", marks: [] }], sourceRef: "p2" },
+        {
+          type: "table" as const,
+          headerRows: 0,
+          rows: [[{ content: [{ text: "Cell", marks: [] }] }]],
+          sourceRef: "t",
+        },
+      ],
+    };
+    const html = buildCoreContentHtml({ ...ir, sections: [section] }, { faqMarkup: "jupiter", mediaSections: [0] });
+    const media = html.slice(html.indexOf("wp:acf/media-block"), html.indexOf("wp:table"));
+    expect(media).toContain('"field_651e4b43c98bb":"Was ist BankonBet?"');
+    expect(media).toContain('"field_64c2562aa5c0e":"middle"');
+    expect(media).toContain("<p>First <strong>bonus</strong></p>");
+    expect(media).toContain("<p>Second paragraph.</p>");
+    expect(media).not.toContain("wp:html");
+    expect(media).not.toContain("Cell");
+    expect(media).not.toContain("Lukrative Boni");
+    expect(html).toContain("Cell");
+    expect(html).toContain("Lukrative Boni");
+
+    const tc = buildCoreContentHtml({ ...ir, sections: [section] }, { faqMarkup: "tc-review", mediaSections: [0] });
+    const tcMedia = tc.slice(tc.indexOf("wp:acf/media-block-v2"), tc.indexOf("wp:table"));
+    expect(tcMedia).toContain('"field_68511e4468631":"Was ist BankonBet?"');
+    expect(tcMedia).toContain('"field_692453d1310e3":"center"');
+    expect(tcMedia).toContain("<p>First <strong>bonus</strong></p>");
+    expect(tcMedia).toContain("<p>Second paragraph.</p>");
+    expect(tcMedia).not.toContain("wp:html");
+    expect(tcMedia).not.toContain("Cell");
+  });
+
+  it("writes a second welcome paragraph and keeps a section that follows the FAQ after it", () => {
+    const html = buildCoreContentHtml({
+      ...ir,
+      welcome: {
+        ...ir.welcome,
+        following: [{ type: "paragraph", content: [{ text: "Second intro paragraph.", marks: [] }], sourceRef: "w2" }],
+      },
+      sections: [parent, { ...parent, id: "s2", title: [{ text: "Closing note", marks: [] }], directContent: [], children: [] }],
+      faq: { ...withFaq().faq!, position: 1 },
+    });
+    expect(html.indexOf("Second intro paragraph.")).toBeLessThan(html.indexOf("Was ist BankonBet?"));
+    expect(html.indexOf("Was ist BankonBet?")).toBeLessThan(html.indexOf(">FAQ</h2>"));
+    expect(html.indexOf(">FAQ</h2>")).toBeLessThan(html.indexOf("Closing note"));
+  });
 });
+
+function withFaq(): ArticleIR {
+  return {
+    ...ir,
+    faq: {
+      heading: [{ text: "FAQ", marks: [] }],
+      items: [
+        {
+          question: [{ text: "What is the bonus?", marks: [] }],
+          answer: [{ type: "paragraph", content: [{ text: "100 free spins.", marks: [] }], sourceRef: "a" }],
+          sourceRefs: ["q"],
+        },
+      ],
+    },
+  };
+}

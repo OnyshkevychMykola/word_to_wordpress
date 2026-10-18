@@ -5,11 +5,8 @@ const docxInput = document.getElementById("docxPath");
 const pickBtn = document.getElementById("pickBtn");
 const targetInput = document.getElementById("targetUrl");
 const forceInput = document.getElementById("force");
-const containerBlockInput = document.getElementById("containerBlock");
-const sectionBlockInput = document.getElementById("sectionBlock");
-const acfFaqRepeaterKeyInput = document.getElementById("acfFaqRepeaterKey");
-const acfFaqQuestionKeyInput = document.getElementById("acfFaqQuestionKey");
-const acfFaqAnswerKeyInput = document.getElementById("acfFaqAnswerKey");
+const wordThemeSelect = document.getElementById("wordThemeSelect");
+const wordMediaBlock = document.getElementById("wordMediaBlock");
 const previewBtn = document.getElementById("previewBtn");
 const applyBtn = document.getElementById("applyBtn");
 const reportEl = document.getElementById("report");
@@ -18,6 +15,8 @@ const statusEl = document.getElementById("status");
 const pageSourceInput = document.getElementById("pageSourceUrl");
 const pageTargetInput = document.getElementById("pageTargetUrl");
 const pageUseAiInput = document.getElementById("pageUseAi");
+const pageThemeSelect = document.getElementById("pageThemeSelect");
+const pageMediaBlock = document.getElementById("pageMediaBlock");
 const pageWriteNowInput = document.getElementById("pageWriteNow");
 const pagePreviewButton = document.getElementById("pagePreviewButton");
 const pageWriteButton = document.getElementById("pageWriteButton");
@@ -51,13 +50,17 @@ function showScreen(name) {
 function invalidateWordPlan() {
   wordState.outDir = null;
   wordState.planHash = null;
+  wordState.headings = [];
   applyBtn.disabled = true;
+  mediaBlockForm.hidden = true;
 }
 
 function invalidatePagePlan() {
   pageState.outDir = null;
   pageState.planHash = null;
+  pageState.headings = [];
   pageWriteButton.disabled = true;
+  mediaBlockForm.hidden = true;
 }
 
 function updatePagePreviewLabel() {
@@ -68,10 +71,8 @@ document.getElementById("wordTabButton").addEventListener("click", () => showScr
 document.getElementById("pageTabButton").addEventListener("click", () => showScreen("page"));
 document.getElementById("settingsTabButton").addEventListener("click", () => showScreen("settings"));
 
-[targetInput, forceInput, containerBlockInput, sectionBlockInput, acfFaqRepeaterKeyInput, acfFaqQuestionKeyInput, acfFaqAnswerKeyInput].forEach(
-  (el) => el.addEventListener("input", invalidateWordPlan),
-);
-[pageSourceInput, pageTargetInput, pageUseAiInput].forEach((el) => el.addEventListener("input", invalidatePagePlan));
+[targetInput, forceInput, wordThemeSelect].forEach((el) => el.addEventListener("input", invalidateWordPlan));
+[pageSourceInput, pageTargetInput, pageUseAiInput, pageThemeSelect].forEach((el) => el.addEventListener("input", invalidatePagePlan));
 pageWriteNowInput.addEventListener("change", updatePagePreviewLabel);
 
 pickBtn.addEventListener("click", async () => {
@@ -89,13 +90,6 @@ previewBtn.addEventListener("click", async () => {
     setStatus(statusEl, "Оберіть файл і посилання на чернетку.", "error");
     return;
   }
-  const acfFaqValues = [acfFaqRepeaterKeyInput.value, acfFaqQuestionKeyInput.value, acfFaqAnswerKeyInput.value];
-  const acfFaqGiven = acfFaqValues.filter((value) => value).length;
-  if (acfFaqGiven > 0 && acfFaqGiven < 3) {
-    setStatus(statusEl, "Усі три поля ACF FAQ потрібно заповнити разом (або жодне).", "error");
-    return;
-  }
-
   setStatus(statusEl, "Читаю документ і сторінку…", "");
   previewBtn.disabled = true;
   try {
@@ -103,11 +97,7 @@ previewBtn.addEventListener("click", async () => {
       docxPath: docxInput.value,
       targetUrl: targetInput.value,
       force: forceInput.checked,
-      containerBlock: containerBlockInput.value || undefined,
-      sectionBlock: sectionBlockInput.value || undefined,
-      acfFaqRepeaterKey: acfFaqRepeaterKeyInput.value || undefined,
-      acfFaqQuestionKey: acfFaqQuestionKeyInput.value || undefined,
-      acfFaqAnswerKey: acfFaqAnswerKeyInput.value || undefined,
+      theme: wordThemeSelect.value || undefined,
     });
     if (!result.ok) {
       setStatus(statusEl, "Перегляд не вдався.", "error");
@@ -116,6 +106,7 @@ previewBtn.addEventListener("click", async () => {
     }
     wordState.outDir = result.outDir;
     wordState.planHash = result.planHash;
+    wordState.headings = result.headings || [];
     reportEl.value = result.report;
     applyBtn.disabled = false;
     setStatus(statusEl, "Перегляд готовий. Перевірте звіт перед записом.", "ok");
@@ -126,16 +117,96 @@ previewBtn.addEventListener("click", async () => {
   }
 });
 
-applyBtn.addEventListener("click", () => writeDraft(wordState, statusEl, reportEl, applyBtn, invalidateWordPlan));
+applyBtn.addEventListener("click", () =>
+  writeDraft(wordState, statusEl, reportEl, applyBtn, invalidateWordPlan, {
+    media: wordMediaBlock.checked,
+    theme: wordThemeSelect.value,
+    target: targetInput.value,
+    force: forceInput.checked,
+  }),
+);
 
-async function writeDraft(state, statusNode, reportNode, button, invalidate) {
+const mediaBlockForm = document.getElementById("mediaBlockForm");
+const mediaBlockChoices = document.getElementById("mediaBlockChoices");
+const mediaBlockSelectAll = document.getElementById("mediaBlockSelectAll");
+let pendingWrite = null;
+
+function mediaChoiceInputs() {
+  return [...mediaBlockChoices.querySelectorAll("input")];
+}
+
+function syncMediaSelectAll() {
+  const inputs = mediaChoiceInputs();
+  mediaBlockSelectAll.checked = inputs.length > 0 && inputs.every((input) => input.checked);
+}
+
+function showMediaForm(state, statusNode, reportNode, button, invalidate, context) {
+  mediaBlockChoices.replaceChildren();
+  mediaBlockSelectAll.checked = false;
+  for (const heading of state.headings || []) {
+    const label = document.createElement("label");
+    label.className = "mediaBlockChoice";
+    const input = document.createElement("input");
+    input.type = "checkbox";
+    input.value = String(heading.index);
+    input.addEventListener("change", syncMediaSelectAll);
+    label.append(input, document.createTextNode(heading.title));
+    mediaBlockChoices.append(label);
+  }
+  pendingWrite = { state, statusNode, reportNode, button, invalidate, context };
+  mediaBlockForm.hidden = false;
+  mediaBlockForm.scrollIntoView({ block: "nearest" });
+}
+
+mediaBlockSelectAll.addEventListener("change", () => {
+  for (const input of mediaChoiceInputs()) input.checked = mediaBlockSelectAll.checked;
+});
+
+document.getElementById("mediaBlockCancelButton").addEventListener("click", () => {
+  mediaBlockForm.hidden = true;
+  pendingWrite = null;
+});
+
+document.getElementById("mediaBlockWriteButton").addEventListener("click", async () => {
+  const pending = pendingWrite;
+  if (!pending) return;
+  const mediaSections = [...mediaBlockChoices.querySelectorAll("input:checked")].map((input) => Number(input.value));
+  mediaBlockForm.hidden = true;
+  pendingWrite = null;
+  await writeDraft(pending.state, pending.statusNode, pending.reportNode, pending.button, pending.invalidate, {
+    ...pending.context,
+    media: false,
+    mediaSections,
+  });
+});
+
+async function writeDraft(state, statusNode, reportNode, button, invalidate, context) {
   if (!state.outDir || !state.planHash) return;
+  if (context?.media) {
+    if (!context.theme) {
+      setStatus(statusNode, "Для media block оберіть тему TC review або Jupiter.", "error");
+      return;
+    }
+    if (!state.headings?.length) {
+      setStatus(statusNode, "У статті немає розділів H2 для media block.", "error");
+      return;
+    }
+    showMediaForm(state, statusNode, reportNode, button, invalidate, context);
+    return;
+  }
   const confirmed = window.confirm("Записати цей вміст у WordPress? Сторінка залишиться чернеткою, публікація не відбудеться.");
   if (!confirmed) return;
   button.disabled = true;
   setStatus(statusNode, "Записую в WordPress…", "");
   try {
-    const result = await window.api.runApply({ outDir: state.outDir, confirmHash: state.planHash });
+    const result = await window.api.runApply({
+      outDir: state.outDir,
+      confirmHash: state.planHash,
+      mediaSections: context?.mediaSections,
+      theme: context?.theme,
+      targetUrl: context?.target,
+      force: context?.force,
+    });
     setStatus(statusNode, result.ok ? "Готово. Записано як чернетку." : "Запис не вдався.", result.ok ? "ok" : "error");
     reportNode.value += "\n\n" + result.message;
   } catch (error) {
@@ -159,6 +230,7 @@ pagePreviewButton.addEventListener("click", async () => {
       sourceUrl: pageSourceInput.value,
       targetUrl: pageTargetInput.value,
       useAi: pageUseAiInput.checked,
+      theme: pageThemeSelect.value || undefined,
     });
     if (!result.ok) {
       setStatus(pageStatusEl, "Не вдалося підготувати сторінку.", "error");
@@ -167,11 +239,17 @@ pagePreviewButton.addEventListener("click", async () => {
     }
     pageState.outDir = result.outDir;
     pageState.planHash = result.planHash;
+    pageState.headings = result.headings || [];
     pageReportEl.value = result.report;
     pageWriteButton.disabled = false;
     setStatus(pageStatusEl, "Перегляд готовий. Перевірте звіт перед записом.", "ok");
     if (pageWriteNowInput.checked) {
-      await writeDraft(pageState, pageStatusEl, pageReportEl, pageWriteButton, invalidatePagePlan);
+      await writeDraft(pageState, pageStatusEl, pageReportEl, pageWriteButton, invalidatePagePlan, {
+        media: pageMediaBlock.checked,
+        theme: pageThemeSelect.value,
+        target: pageTargetInput.value,
+        force: false,
+      });
     }
   } catch (error) {
     setStatus(pageStatusEl, "Помилка: " + error.message, "error");
@@ -180,7 +258,14 @@ pagePreviewButton.addEventListener("click", async () => {
   }
 });
 
-pageWriteButton.addEventListener("click", () => writeDraft(pageState, pageStatusEl, pageReportEl, pageWriteButton, invalidatePagePlan));
+pageWriteButton.addEventListener("click", () =>
+  writeDraft(pageState, pageStatusEl, pageReportEl, pageWriteButton, invalidatePagePlan, {
+    media: pageMediaBlock.checked,
+    theme: pageThemeSelect.value,
+    target: pageTargetInput.value,
+    force: false,
+  }),
+);
 
 const settingsFields = {
   siteBaseUrl: document.getElementById("settingsSiteUrl"),

@@ -42,8 +42,9 @@ describe("paraphraseArticle", () => {
       },
     };
     await paraphraseArticle(ir, provider, { prompt: "Use the house tone." });
-    expect(system).toBe("Use the house tone.");
-    expect(system).not.toContain(DEFAULT_PARAPHRASE_PROMPT);
+    expect(system.startsWith("Use the house tone.")).toBe(true);
+    expect(system).toContain("Keep any <b> tags");
+    expect(system).not.toContain("You paraphrase one article");
   });
 
   it("uses the built-in prompt when no custom text is saved", async () => {
@@ -56,7 +57,7 @@ describe("paraphraseArticle", () => {
       },
     };
     await paraphraseArticle(ir, provider, { prompt: "   " });
-    expect(system).toBe(DEFAULT_PARAPHRASE_PROMPT);
+    expect(system.startsWith(DEFAULT_PARAPHRASE_PROMPT)).toBe(true);
   });
 
   it("rejects a response that drops a leaf", async () => {

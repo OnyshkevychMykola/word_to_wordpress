@@ -76,6 +76,19 @@ function applySettingsEnv(settings) {
   process.env.WORD_TO_WP_LLM_TEMPERATURE = settings.llmTemperature;
 }
 
+function sectionHeadings(outDir) {
+  try {
+    const ir = JSON.parse(fs.readFileSync(path.join(outDir, "article-ir.json"), "utf8"));
+    return (ir.sections || [])
+      .map((section, index) => ({
+        index,
+        title: (section.title || []).map((part) => part.text || "").join(""),
+      }))
+      .filter((section) => section.title);
+  } catch {
+    return [];
+  }
+}
 function redact(text, settings) {
   let out = String(text);
   for (const secret of [settings.appPassword, settings.llmApiKey]) {
@@ -144,11 +157,7 @@ ipcMain.handle("run-preview", async (_event, payload) => {
     docxPath,
     targetUrl,
     force,
-    containerBlock,
-    sectionBlock,
-    acfFaqRepeaterKey,
-    acfFaqQuestionKey,
-    acfFaqAnswerKey,
+    theme,
   } = payload;
 
   const outDir = path.join(runsDir(), String(Date.now()));
@@ -159,11 +168,7 @@ ipcMain.handle("run-preview", async (_event, payload) => {
       target: targetUrl,
       out: outDir,
       force: Boolean(force),
-      containerBlock,
-      sectionBlock,
-      acfFaqRepeaterKey,
-      acfFaqQuestionKey,
-      acfFaqAnswerKey,
+      theme,
     }),
   );
   if (exitCode !== 0) {
@@ -171,7 +176,7 @@ ipcMain.handle("run-preview", async (_event, payload) => {
   }
   const plan = JSON.parse(fs.readFileSync(path.join(outDir, "fill-draft-plan.json"), "utf8"));
   const report = fs.readFileSync(path.join(outDir, "fill-draft-report.txt"), "utf8");
-  return { ok: true, outDir, planHash: plan.planHash, report: redact(report, settings) };
+  return { ok: true, outDir, planHash: plan.planHash, report: redact(report, settings), headings: sectionHeadings(outDir) };
 });
 
 ipcMain.handle("run-page", async (_event, payload) => {
@@ -198,8 +203,9 @@ ipcMain.handle("run-page", async (_event, payload) => {
     const planned = await captureOutput(() =>
       runFillDraftPlan({
         ir: path.join(outDir, "article-ir.json"),
-        target: payload.targetUrl,
-        out: outDir,
+      target: payload.targetUrl,
+      out: outDir,
+      theme: payload.theme,
       }),
     );
     if (planned.exitCode !== 0) {
@@ -207,7 +213,7 @@ ipcMain.handle("run-page", async (_event, payload) => {
     }
     const plan = JSON.parse(fs.readFileSync(path.join(outDir, "fill-draft-plan.json"), "utf8"));
     const report = fs.readFileSync(path.join(outDir, "fill-draft-report.txt"), "utf8");
-    return { ok: true, outDir, planHash: plan.planHash, report: redact(report, settings) };
+    return { ok: true, outDir, planHash: plan.planHash, report: redact(report, settings), headings: sectionHeadings(outDir) };
   } catch (error) {
     const message = error instanceof Error ? error.message : "Не вдалося зібрати сторінку.";
     return { ok: false, message: redact(message, settings) };
@@ -220,7 +226,24 @@ ipcMain.handle("run-apply", async (_event, payload) => {
   if (missing) return { ok: false, message: missing };
   applySettingsEnv(settings);
 
-  const { outDir, confirmHash } = payload;
+  let { outDir, confirmHash } = payload;
+  if (Array.isArray(payload.mediaSections)) {
+    const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
+    const planned = await captureOutput(() =>
+      runFillDraftPlan({
+        ir: path.join(outDir, "article-ir.json"),
+        target: payload.targetUrl,
+        out: outDir,
+        theme: payload.theme,
+        force: Boolean(payload.force),
+        mediaSections: payload.mediaSections,
+      }),
+    );
+    if (planned.exitCode !== 0) {
+      return { ok: false, message: redact(planned.output.trim() || "Не вдалося зібрати media block.", settings) };
+    }
+    confirmHash = JSON.parse(fs.readFileSync(path.join(outDir, "fill-draft-plan.json"), "utf8")).planHash;
+  }
   const { runFillDraftApply } = await import("../dist/cli/fill-draft-apply.js");
   const { exitCode, output } = await captureOutput(() => runFillDraftApply({ run: outDir, confirm: confirmHash }));
   return {

@@ -11,9 +11,11 @@ export class ExtractArticleError extends Error {
 
 export type SourceBlock =
   | { type: "heading"; level: 1 | 2 | 3; text: string }
-  | { type: "paragraph"; text: string }
-  | { type: "list"; ordered: boolean; items: string[] }
+  | { type: "paragraph"; text: string; runs?: TextRun[] }
+  | { type: "list"; ordered: boolean; items: string[]; itemRuns?: TextRun[][] }
   | { type: "table"; rows: string[][] };
+
+export type TextRun = { text: string; bold: boolean };
 
 export type SourceArticle = {
   url: string;
@@ -45,6 +47,45 @@ function hasClass(element: Element, name: string): boolean {
   return (element.getAttribute("class") ?? "").split(/\s+/).includes(name);
 }
 
+function textRuns(element: Element): TextRun[] {
+  const runs: TextRun[] = [];
+  const visit = (node: Node, bold: boolean) => {
+    if (node.nodeType === 3) {
+      const text = (node.textContent ?? "").replace(/\s+/g, " ");
+      if (text) runs.push({ text, bold });
+      return;
+    }
+    if (node.nodeType !== 1) return;
+    const el = node as Element;
+    const tag = el.tagName.toUpperCase();
+    if (tag === "SCRIPT" || tag === "STYLE" || tag === "SVG") return;
+    const nested = el.childNodes;
+    const childBold = bold || tag === "B" || tag === "STRONG";
+    for (let i = 0; i < nested.length; i++) {
+      const child = nested.item(i);
+      if (child) visit(child, childBold);
+    }
+  };
+  visit(element, false);
+  while (runs[0]?.text.startsWith(" ")) {
+    runs[0].text = runs[0].text.trimStart();
+    if (!runs[0].text) runs.shift();
+  }
+  const last = runs[runs.length - 1];
+  if (last?.text.endsWith(" ")) {
+    last.text = last.text.trimEnd();
+    if (!last.text) runs.pop();
+  }
+  return runs;
+}
+
+function paragraphBlock(element: Element): SourceBlock | null {
+  const runs = textRuns(element);
+  const text = runs.map((run) => run.text).join("").replace(/\s+/g, " ").trim();
+  if (!text) return null;
+  return runs.some((run) => run.bold) ? { type: "paragraph", text, runs } : { type: "paragraph", text };
+}
+
 function walk(node: ParentNode, blocks: SourceBlock[], images: { count: number }): void {
   for (const child of childElements(node)) {
     const tag = child.tagName.toLowerCase();
@@ -64,17 +105,20 @@ function walk(node: ParentNode, blocks: SourceBlock[], images: { count: number }
     }
 
     if (tag === "p" || hasClass(child, "welcome-section-hero__text") || hasClass(child, "bk_cards_full__item-title")) {
-      const text = normalizedText(child);
-      if (text) blocks.push({ type: "paragraph", text });
+      const block = paragraphBlock(child);
+      if (block) blocks.push(block);
       continue;
     }
 
     if (tag === "ul" || tag === "ol" || hasClass(child, "pros_cons__list")) {
-      const items = childElements(child)
-        .filter((item) => item.tagName === "LI" || hasClass(item, "pros_cons__list__elem"))
-        .map((item) => normalizedText(item))
-        .filter((item) => item.length > 0);
-      if (items.length > 0) blocks.push({ type: "list", ordered: tag === "ol", items });
+      const itemElements = childElements(child).filter((item) => item.tagName === "LI" || hasClass(item, "pros_cons__list__elem"));
+      const itemRuns = itemElements.map((item) => textRuns(item));
+      const items = itemRuns.map((runs) => runs.map((run) => run.text).join("").replace(/\s+/g, " ").trim()).filter((item) => item.length > 0);
+      if (items.length > 0) {
+        const block: SourceBlock = { type: "list", ordered: tag === "ol", items };
+        if (itemRuns.some((runs) => runs.some((run) => run.bold))) block.itemRuns = itemRuns;
+        blocks.push(block);
+      }
       continue;
     }
 

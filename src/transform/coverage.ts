@@ -19,8 +19,9 @@ export type CoverageInput = {
   mdSourceRef?: string;
   h1SourceRef: string;
   welcomeParagraphSourceRef: string;
+  welcomeSourceRefs?: string[];
   sections: SectionNode[];
-  faq?: { headingSourceRef: string; items: FAQItem[] };
+  faq?: { headingSourceRef: string; items: FAQItem[]; lead?: ContentNode[] };
   ignored: IgnoredElement[];
 };
 
@@ -37,6 +38,7 @@ export function checkCoverage(input: CoverageInput): void {
   if (input.mdSourceRef) covered.add(input.mdSourceRef);
   covered.add(input.h1SourceRef);
   covered.add(input.welcomeParagraphSourceRef);
+  for (const ref of input.welcomeSourceRefs ?? []) covered.add(ref);
 
   for (const section of input.sections) collectSectionRefs(section, covered);
 
@@ -45,6 +47,7 @@ export function checkCoverage(input: CoverageInput): void {
     for (const item of input.faq.items) {
       for (const ref of item.sourceRefs) covered.add(ref);
     }
+    for (const node of input.faq.lead ?? []) collectContentRefs(node, covered);
   }
 
   for (const element of input.ignored) covered.add(element.sourceRef);

@@ -42,33 +42,19 @@
         </section>
 
         <section class="field">
-          <label for="containerBlock">Блок-контейнер (необов'язково)</label>
-          <input id="containerBlock" type="text" placeholder="напр. hc/container" />
+          <label for="wordThemeSelect">Тема сайту</label>
+          <select id="wordThemeSelect">
+            <option value="">Без теми</option>
+            <option value="tc-review">TC review</option>
+            <option value="jupiter">Jupiter</option>
+          </select>
+          <p class="hint small">TC review додає контейнер і секції hc. Jupiter додає лише секції hb. Без теми лишає звичайні блоки.</p>
         </section>
-
-        <section class="field">
-          <label for="sectionBlock">Блок-секція (необов'язково)</label>
-          <input id="sectionBlock" type="text" placeholder="напр. hc/alternate-group-section" />
-          <p class="hint small">
-            Поля незалежні. Заповнюйте лише якщо назва блоку підтверджена на реальній сторінці цього
-            сайту (вигляд namespace/назва). Якщо не заповнено, вміст запишеться стандартними блоками.
-          </p>
-        </section>
-
-        <section class="field">
-          <label for="acfFaqRepeaterKey">ACF FAQ — ключ репітера (необов'язково)</label>
-          <input id="acfFaqRepeaterKey" type="text" placeholder="напр. field_68e275671ab90" />
-        </section>
-
-        <section class="field">
-          <label for="acfFaqQuestionKey">ACF FAQ — ключ поля "питання" (необов'язково)</label>
-          <input id="acfFaqQuestionKey" type="text" placeholder="напр. field_68e275771ab91" />
-        </section>
-
-        <section class="field">
-          <label for="acfFaqAnswerKey">ACF FAQ — ключ поля "відповідь" (необов'язково)</label>
-          <input id="acfFaqAnswerKey" type="text" placeholder="напр. field_68e2757f1ab92" />
-          <p class="hint small">Усі три ACF-поля потрібно заповнити разом або не заповнювати жодного.</p>
+        <section class="field checkbox-field">
+          <label>
+            <input id="wordMediaBlock" type="checkbox" />
+            Додати media block
+          </label>
         </section>
 
         <section class="actions">
@@ -97,6 +83,21 @@
         <section class="field">
           <label for="pageTargetUrl">Посилання на порожню чернетку</label>
           <input id="pageTargetUrl" type="text" placeholder="https://site.com/wp-admin/post.php?post=123&action=edit" />
+        </section>
+
+        <section class="field">
+          <label for="pageThemeSelect">Тема сайту</label>
+          <select id="pageThemeSelect">
+            <option value="">Без теми</option>
+            <option value="tc-review">TC review</option>
+            <option value="jupiter">Jupiter</option>
+          </select>
+        </section>
+        <section class="field checkbox-field">
+          <label>
+            <input id="pageMediaBlock" type="checkbox" />
+            Додати media block
+          </label>
         </section>
 
         <section class="field checkbox-field">
@@ -167,6 +168,19 @@
           <button id="settingsSaveButton" class="primaryActionButton" type="button">Зберегти</button>
         </section>
         <p id="settingsStatus" class="status"></p>
+      </section>
+      <section id="mediaBlockForm" hidden>
+        <h2>Розділи для media block</h2>
+        <p class="hint">У блок входить заголовок і текст до першої таблиці або підзаголовка. Content position: middle.</p>
+        <label class="mediaBlockChoice mediaBlockSelectAll">
+          <input id="mediaBlockSelectAll" type="checkbox" />
+          Вибрати всі
+        </label>
+        <div id="mediaBlockChoices"></div>
+        <section class="actions">
+          <button id="mediaBlockWriteButton" class="primaryActionButton" type="button">Записати вибране</button>
+          <button id="mediaBlockCancelButton" type="button">Скасувати</button>
+        </section>
       </section>
     </main>
     <script src="renderer.js"></script>

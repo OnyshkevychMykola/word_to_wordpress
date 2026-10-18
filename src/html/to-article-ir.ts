@@ -18,20 +18,28 @@ function inline(text: string): InlineText[] {
   return [{ text, marks: [] }];
 }
 
+function inlineRuns(runs: { text: string; bold: boolean }[] | undefined, fallback: string): InlineText[] {
+  if (!runs?.some((run) => run.bold)) return inline(fallback);
+  return runs
+    .filter((run) => run.text.length > 0)
+    .map((run) => ({ text: run.text, marks: run.bold ? [{ type: "strong" as const }] : [] }));
+}
+
 function toContentNode(entry: IndexedBlock): ContentNode | null {
   const { block, sourceRef } = entry;
   if (block.type === "paragraph") {
     const text = block.text.trim();
     if (!text) return null;
-    return { type: "paragraph", content: inline(text), sourceRef };
+    return { type: "paragraph", content: inlineRuns(block.type === "paragraph" ? block.runs : undefined, text), sourceRef };
   }
   if (block.type === "list") {
     const items = block.items.map((item) => item.trim()).filter((item) => item.length > 0);
     if (items.length === 0) return null;
+    const runs = block.type === "list" ? block.itemRuns : undefined;
     return {
       type: "list",
       ordered: block.ordered,
-      items: items.map((item) => ({ content: inline(item), level: 0, sourceRef })),
+      items: items.map((item, index) => ({ content: inlineRuns(runs?.[index], item), level: 0, sourceRef })),
       sourceRefs: [sourceRef],
     };
   }
@@ -243,7 +251,7 @@ export function sourceArticleToIr(article: SourceArticle, meta: ArticleSourceMet
       paragraph: welcomeNode,
     },
     sections: remainingSections,
-    faq: faq ? { heading: faq.heading, items: faq.items } : undefined,
+    faq: faq ? { heading: faq.heading, items: faq.items, lead: faq.lead, position: faq.position } : undefined,
     ignored,
     warnings,
   };

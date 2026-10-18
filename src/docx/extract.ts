@@ -188,6 +188,23 @@ function assertNoUnsupportedFeatures(node: OrderedNode, sourceRef: string, pastM
   }
 }
 
+function rowRepeatsAsHeader(row: OrderedNode): boolean {
+  const trPr = findFirst(row, "w:trPr");
+  const marker = trPr ? findFirst(trPr, "w:tblHeader") : undefined;
+  if (!marker) return false;
+  const val = (attrsOf(marker)["w:val"] ?? "true").toLowerCase();
+  return val !== "0" && val !== "false" && val !== "off";
+}
+
+function leadingHeaderRows(table: OrderedNode): number {
+  let count = 0;
+  for (const row of findAll(table, "w:tr")) {
+    if (!rowRepeatsAsHeader(row)) break;
+    count += 1;
+  }
+  return count;
+}
+
 function extractTableCell(cell: OrderedNode, relationships: Map<string, Relationship>, images: { sourceRef: string; description: string }[], sourceRef: string): TableCell {
   const tcPr = findFirst(cell, "w:tcPr");
   if (tcPr && (findFirst(tcPr, "w:gridSpan") || findFirst(tcPr, "w:vMerge"))) {
@@ -279,7 +296,7 @@ export function extractBlocks(
       for (const img of images.splice(0)) {
         blocks.push({ kind: "image", sourceRef: img.sourceRef, description: img.description });
       }
-      blocks.push({ kind: "table", headerRows: rows.length > 0 ? 1 : 0, rows, sourceRef });
+      blocks.push({ kind: "table", headerRows: leadingHeaderRows(child), rows, sourceRef });
     } else if (tag === "w:sdt") {
       const sourceRef = `sdt[${bodyIndex++}]`;
       if (seenH1) {

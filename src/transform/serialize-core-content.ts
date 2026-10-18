@@ -1,5 +1,6 @@
 import type { ArticleIR, ContentNode, InlineText, SectionNode, TableNode } from "../model/article-ir.js";
 import { plainText } from "../model/article-ir.js";
+import type { ThemeId } from "../theme/presets.js";
 
 /**
  * Renders an ArticleIR using plain core Gutenberg blocks (heading/paragraph/
@@ -27,12 +28,12 @@ function esc(text: string): string {
   return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
 
-function inlineHtml(runs: InlineText[]): string {
+function inlineHtml(runs: InlineText[], boldTag: "b" | "strong" = "strong"): string {
   return runs
     .map((run) => {
       let html = esc(run.text);
       for (const mark of run.marks) {
-        if (mark.type === "strong") html = `<strong>${html}</strong>`;
+        if (mark.type === "strong") html = `<${boldTag}>${html}</${boldTag}>`;
         else if (mark.type === "emphasis") html = `<em>${html}</em>`;
         else html = `<a href="${esc(mark.href)}">${html}</a>`;
       }
@@ -106,10 +107,78 @@ function wrapContainer(children: string[], wrapperBlocks?: WrapperBlocks): strin
   return wrapperBlocks?.container ? wrapInTag(wrapperBlocks.container, "div", children) : joinFlat(children);
 }
 
-function sectionChildren(section: SectionNode, wrapperBlocks?: WrapperBlocks): string[] {
-  const items = [heading(section.level, plainText(section.title).trim()), ...section.directContent.map(contentNodeHtml)];
+function sectionChildren(section: SectionNode, wrapperBlocks?: WrapperBlocks, mediaKind?: ThemeId): string[] {
+  const title = plainText(section.title).trim();
+  if (!mediaKind) {
+    const items = [heading(section.level, title), ...section.directContent.map(contentNodeHtml)];
+    for (const child of section.children) items.push(wrapSection(sectionChildren(child, wrapperBlocks), wrapperBlocks));
+    return items;
+  }
+  const lead: ContentNode[] = [];
+  const rest: ContentNode[] = [];
+  let stopped = false;
+  for (const node of section.directContent) {
+    if (!stopped && node.type === "table") stopped = true;
+    (stopped ? rest : lead).push(node);
+  }
+  const items = [mediaBlockHtml(mediaKind, title, lead), ...rest.map(contentNodeHtml)];
   for (const child of section.children) items.push(wrapSection(sectionChildren(child, wrapperBlocks), wrapperBlocks));
   return items;
+}
+
+function mediaInnerBlocks(nodes: ContentNode[]): string {
+  return nodes
+    .map((node) => {
+      if (node.type === "paragraph") return `${open("paragraph")}<p>${inlineHtml(node.content)}</p>\n${close("paragraph")}`;
+      if (node.type === "list") return contentNodeHtml(node);
+      return "";
+    })
+    .filter((block) => block.length > 0)
+    .join("");
+}
+
+/** Saved shape from the Jupiter editor: acf/media-block, content position middle, paragraphs as inner blocks. */
+function jupiterMediaBlock(title: string, nodes: ContentNode[]): string {
+  const attrs = {
+    name: "acf/media-block",
+    data: {
+      field_651e4b43c98bb: title,
+      field_651e4c665f395: "2",
+      field_64c2562aa5b99: "",
+      field_651ff7a670f60: {
+        field_64c2562aa5c0e: "middle",
+        field_64c2562aa5c47: "left",
+        field_64c2562aa5c82: "40",
+        field_651e9502ebc9a: "",
+        field_651ff7fa70f61: "",
+      },
+    },
+    mode: "preview",
+  };
+  return `${open("acf/media-block", attrs)}${mediaInnerBlocks(nodes)}${close("acf/media-block")}`;
+}
+
+/** Saved shape from the TC review editor: acf/media-block-v2, content position center. */
+function tcMediaBlock(title: string, nodes: ContentNode[]): string {
+  const attrs = {
+    name: "acf/media-block-v2",
+    data: {
+      field_68e537f2998b3: "1",
+      field_68511e4468631: title,
+      field_68511e6668632: "h2",
+      field_692453d1310e3: "center",
+      field_683ffda05e4b3: "",
+      field_683ffda06d265: "40",
+      field_683ffda0698d7: "right",
+    },
+    align: "wide",
+    mode: "preview",
+  };
+  return `${open("acf/media-block-v2", attrs)}${mediaInnerBlocks(nodes)}${close("acf/media-block-v2")}`;
+}
+
+function mediaBlockHtml(kind: ThemeId, title: string, nodes: ContentNode[]): string {
+  return kind === "jupiter" ? jupiterMediaBlock(title, nodes) : tcMediaBlock(title, nodes);
 }
 
 function welcomeChildren(ir: ArticleIR): string[] {
@@ -117,6 +186,7 @@ function welcomeChildren(ir: ArticleIR): string[] {
   const title = plainText(ir.welcome.title).trim();
   if (title) items.push(heading(2, title));
   items.push(contentNodeHtml(ir.welcome.paragraph));
+  for (const node of ir.welcome.following ?? []) items.push(contentNodeHtml(node));
   return items;
 }
 
@@ -126,7 +196,7 @@ function plainAnswerText(nodes: ContentNode[]): string {
     .map((node) => {
       if (node.type === "paragraph") return plainText(node.content);
       if (node.type === "list") return node.items.map((item) => plainText(item.content)).join("\n");
-      return "";
+      return node.rows.map((row) => row.map((cell) => plainText(cell.content)).join(" | ")).join("\n");
     })
     .join("\n\n")
     .trim();
@@ -174,21 +244,60 @@ function faqAsSection(ir: NonNullable<ArticleIR["faq"]>): string[] {
   return items;
 }
 
-function faqChildren(ir: ArticleIR, acfFaqFields?: AcfFaqFieldKeys): string[] {
+/** Saved shape from the Jupiter editor: one self-closing acf/faq, questions in row-0, row-1, ... */
+function jupiterFaqBlock(ir: NonNullable<ArticleIR["faq"]>): string {
+  const rows: Record<string, { field_634fc77a8a77b: string; field_634fc78b8a77c: string }> = {};
+  ir.items.forEach((item, index) => {
+    rows[`row-${index}`] = {
+      field_634fc77a8a77b: plainText(item.question).trim(),
+      field_634fc78b8a77c: plainAnswerText(item.answer),
+    };
+  });
+  const attrs = { name: "acf/faq", data: { field_634fc7558a77a: rows }, mode: "auto" };
+  return `<!-- wp:acf/faq ${JSON.stringify(attrs)} /-->\n`;
+}
+
+/** Saved shape from the TC review editor. Row ids stay stable so the plan hash does not change between runs. */
+function tcFaqBlock(ir: NonNullable<ArticleIR["faq"]>): string {
+  const rows: Record<string, { field_68e275771ab91: string; field_68e2757f1ab92: string }> = {};
+  ir.items.forEach((item, index) => {
+    rows[(0x6ad4fcab66861 + index).toString(16)] = {
+      field_68e275771ab91: plainText(item.question).trim(),
+      field_68e2757f1ab92: plainAnswerText(item.answer),
+    };
+  });
+  const attrs = { name: "acf/faq", data: { field_68e275671ab90: rows }, align: "wide", mode: "preview" };
+  return `<!-- wp:acf/faq ${JSON.stringify(attrs)} /-->\n`;
+}
+
+function faqMarkupHtml(ir: NonNullable<ArticleIR["faq"]>, markup: ThemeId): string {
+  return markup === "jupiter" ? jupiterFaqBlock(ir) : tcFaqBlock(ir);
+}
+
+function faqChildren(ir: ArticleIR, acfFaqFields?: AcfFaqFieldKeys, faqMarkup?: ThemeId): string[] {
   if (!ir.faq) return [];
   const heading2 = heading(2, plainText(ir.faq.heading).trim() || "FAQ");
-  return acfFaqFields ? [heading2, realFaqBlock(ir.faq, acfFaqFields)] : [heading2, ...faqAsSection(ir.faq)];
+  const lead = (ir.faq.lead ?? []).map(contentNodeHtml);
+  const body = faqMarkup
+    ? [faqMarkupHtml(ir.faq, faqMarkup)]
+    : acfFaqFields
+      ? [realFaqBlock(ir.faq, acfFaqFields)]
+      : faqAsSection(ir.faq);
+  return [heading2, ...lead, ...body];
 }
 
 export function buildCoreContentHtml(
   ir: ArticleIR,
-  options?: { acfFaqFields?: AcfFaqFieldKeys; wrapperBlocks?: WrapperBlocks },
+  options?: { acfFaqFields?: AcfFaqFieldKeys; wrapperBlocks?: WrapperBlocks; faqMarkup?: ThemeId; mediaSections?: number[] },
 ): string {
   const wrapperBlocks = options?.wrapperBlocks;
-  const topBlocks = [
-    wrapSection(welcomeChildren(ir), wrapperBlocks),
-    ...ir.sections.map((section) => wrapSection(sectionChildren(section, wrapperBlocks), wrapperBlocks)),
-  ];
-  if (ir.faq) topBlocks.push(wrapSection(faqChildren(ir, options?.acfFaqFields), wrapperBlocks));
+  const media = new Set(options?.mediaSections ?? []);
+  const mediaKind = options?.faqMarkup;
+  const sectionBlocks = ir.sections.map((section, index) =>
+    wrapSection(sectionChildren(section, wrapperBlocks, media.has(index) ? mediaKind : undefined), wrapperBlocks),
+  );
+  const faqAt = ir.faq ? Math.min(ir.faq.position ?? sectionBlocks.length, sectionBlocks.length) : -1;
+  if (ir.faq && faqAt >= 0) sectionBlocks.splice(faqAt, 0, wrapSection(faqChildren(ir, options?.acfFaqFields, options?.faqMarkup), wrapperBlocks));
+  const topBlocks = [wrapSection(welcomeChildren(ir), wrapperBlocks), ...sectionBlocks];
   return wrapContainer(topBlocks, wrapperBlocks);
 }

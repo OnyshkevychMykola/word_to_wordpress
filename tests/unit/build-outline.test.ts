@@ -149,10 +149,13 @@ describe("extractWelcome", () => {
     expect(result.ignored).toHaveLength(1);
   });
 
-  it("fails when extra unmapped content exists between H1 and the first heading", () => {
+  it("keeps every paragraph between the heading and the first section", () => {
     const h1 = { text: text("Welcome Title"), sourceRef: "p[0]" };
-    const between = [para(1, "Welcome paragraph"), para(2, "Unexpected extra paragraph")];
-    expect(() => extractWelcome(between, h1)).toThrow(ImportValidationError);
+    const between = [para(1, "Welcome paragraph"), para(2, "Second intro paragraph")];
+    const result = extractWelcome(between, h1);
+    expect(plainText((result.paragraph as ParagraphNode).content)).toBe("Welcome paragraph");
+    expect(result.following).toHaveLength(1);
+    expect(plainText((result.following[0] as ParagraphNode).content)).toBe("Second intro paragraph");
   });
 
   it("fails when there is no non-empty paragraph after H1", () => {

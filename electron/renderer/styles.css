@@ -44,6 +44,7 @@ label {
 
 input[type="text"],
 input[type="password"],
+select,
 textarea {
   width: 100%;
   padding: 8px 10px;
@@ -111,6 +112,19 @@ button:disabled {
 .appTabButtonActive:hover:not(:disabled),
 .primaryActionButton:hover:not(:disabled) {
   background: #2559c2;
+}
+
+.mediaBlockChoice {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 0 0 8px;
+  font-weight: 400;
+}
+
+.mediaBlockSelectAll {
+  font-weight: 600;
+  margin-bottom: 12px;
 }
 
 .checkbox-field label {

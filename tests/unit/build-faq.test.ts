@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { extractFaq } from "../../src/transform/build-faq.js";
 import { ImportValidationError } from "../../src/model/validation.js";
-import type { ContentNode, SectionNode } from "../../src/model/article-ir.js";
+import { plainText, type ContentNode, type SectionNode } from "../../src/model/article-ir.js";
 
 function text(value: string) {
   return [{ text: value, marks: [] }];
@@ -96,7 +96,19 @@ describe("extractFaq", () => {
     }
   });
 
-  it("rejects a nested heading under an FAQ question", () => {
+  it("keeps a list inside an FAQ answer", () => {
+    const listNode: ContentNode = { type: "list", ordered: false, items: [{ content: text("x"), level: 0, sourceRef: "p[3]" }], sourceRefs: ["p[3]"] };
+    const faqSection = section({
+      level: 2,
+      sourceRef: "p[0]",
+      title: text("FAQ"),
+      children: [section({ level: 3, sourceRef: "p[1]", title: text("Q1"), directContent: [listNode] })],
+    });
+    const { faq } = extractFaq([faqSection], ["faq"]);
+    expect(faq?.items[0]!.answer).toEqual([listNode]);
+  });
+
+  it("keeps a nested heading inside the answer", () => {
     const faqSection = section({
       level: 2,
       sourceRef: "p[0]",
@@ -107,32 +119,28 @@ describe("extractFaq", () => {
           sourceRef: "p[1]",
           title: text("Q1"),
           directContent: [paragraph("p[2]", "A1")],
-          children: [section({ level: 4, sourceRef: "p[3]", title: text("nested") })],
+          children: [section({ level: 4, sourceRef: "p[3]", title: text("nested"), directContent: [paragraph("p[4]", "detail")] })],
         }),
       ],
     });
-    try {
-      extractFaq([faqSection], ["faq"]);
-      expect.unreachable();
-    } catch (error) {
-      expect((error as ImportValidationError).code).toBe("faq-nested-heading");
-    }
+    const { faq } = extractFaq([faqSection], ["faq"]);
+    expect(faq?.items[0]!.answer.map((node) => (node.type === "paragraph" ? plainText(node.content) : ""))).toEqual(["A1", "nested", "detail"]);
   });
 
-  it("rejects a list inside an FAQ answer", () => {
-    const listNode: ContentNode = { type: "list", ordered: false, items: [{ content: text("x"), level: 0, sourceRef: "p[3]" }], sourceRefs: ["p[3]"] };
+  it("keeps a section that follows the FAQ and records where the FAQ belongs", () => {
+    const before = section({ level: 2, sourceRef: "p[0]", title: text("Intro") });
     const faqSection = section({
       level: 2,
-      sourceRef: "p[0]",
+      sourceRef: "p[1]",
       title: text("FAQ"),
-      children: [section({ level: 3, sourceRef: "p[1]", title: text("Q1"), directContent: [listNode] })],
+      directContent: [paragraph("p[2]", "A short note before the questions.")],
+      children: [section({ level: 3, sourceRef: "p[3]", title: text("Q1"), directContent: [paragraph("p[4]", "A1")] })],
     });
-    try {
-      extractFaq([faqSection], ["faq"]);
-      expect.unreachable();
-    } catch (error) {
-      expect((error as ImportValidationError).code).toBe("faq-rich-content");
-    }
+    const after = section({ level: 2, sourceRef: "p[5]", title: text("Closing"), directContent: [paragraph("p[6]", "Thanks for reading.")] });
+    const { faq, remainingSections } = extractFaq([before, faqSection, after], ["faq"]);
+    expect(remainingSections.map((item) => item.title[0]!.text)).toEqual(["Intro", "Closing"]);
+    expect(faq?.position).toBe(1);
+    expect(faq?.lead?.[0] && plainText(faq.lead[0].type === "paragraph" ? faq.lead[0].content : [])).toBe("A short note before the questions.");
   });
 
   it("returns undefined when no section matches the configured aliases", () => {

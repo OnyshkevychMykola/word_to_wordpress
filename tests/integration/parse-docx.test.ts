@@ -37,6 +37,7 @@ const DOCUMENT_XML = `<?xml version="1.0" encoding="UTF-8"?>
     <w:p><w:r><w:t>MD: Example description.</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Heading1"/></w:pPr><w:r><w:t>Welcome </w:t></w:r><w:r><w:t>Heading</w:t></w:r></w:p>
     <w:p><w:r><w:t>This is the welcome paragraph.</w:t></w:r></w:p>
+    <w:p><w:r><w:t>This is the second welcome paragraph.</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>Section One</w:t></w:r></w:p>
     <w:p>
       <w:r><w:rPr><w:b/></w:rPr><w:t>Bold lead</w:t></w:r>
@@ -51,14 +52,20 @@ const DOCUMENT_XML = `<?xml version="1.0" encoding="UTF-8"?>
     <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr><w:r><w:t>Step one</w:t></w:r></w:p>
     <w:p><w:pPr><w:numPr><w:ilvl w:val="0"/><w:numId w:val="2"/></w:numPr></w:pPr><w:r><w:t>Step two</w:t></w:r></w:p>
     <w:tbl>
-      <w:tr><w:tc><w:p><w:r><w:t>H1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>H2</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:trPr><w:tblHeader/></w:trPr><w:tc><w:p><w:r><w:t>H1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>H2</w:t></w:r></w:p></w:tc></w:tr>
       <w:tr><w:tc><w:p><w:r><w:t>R1C1</w:t></w:r></w:p></w:tc><w:tc><w:p><w:r><w:t>R1C2</w:t></w:r></w:p></w:tc></w:tr>
+    </w:tbl>
+    <w:tbl>
+      <w:tr><w:tc><w:p><w:r><w:t>A</w:t></w:r></w:p></w:tc></w:tr>
+      <w:tr><w:tc><w:p><w:r><w:t>B</w:t></w:r></w:p></w:tc></w:tr>
     </w:tbl>
     <w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>FAQ</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr><w:r><w:t>Question one?</w:t></w:r></w:p>
     <w:p><w:r><w:t>Answer one.</w:t></w:r></w:p>
     <w:p><w:pPr><w:pStyle w:val="Heading3"/></w:pPr><w:r><w:t>Question two?</w:t></w:r></w:p>
     <w:p><w:r><w:t>Answer two.</w:t></w:r></w:p>
+    <w:p><w:pPr><w:pStyle w:val="Heading2"/></w:pPr><w:r><w:t>After FAQ</w:t></w:r></w:p>
+    <w:p><w:r><w:t>Closing note.</w:t></w:r></w:p>
   </w:body>
 </w:document>`;
 
@@ -80,9 +87,12 @@ describe("parseDocx (end-to-end against an in-memory synthetic DOCX)", () => {
     expect(ir.seo).toEqual({ title: "Example Title", description: "Example description." });
     expect(plainText(ir.welcome.title)).toBe("Welcome Heading");
     expect(plainText((ir.welcome.paragraph as ParagraphNode).content)).toBe("This is the welcome paragraph.");
+    expect(ir.welcome.following?.map((node) => (node.type === "paragraph" ? plainText(node.content) : ""))).toEqual([
+      "This is the second welcome paragraph.",
+    ]);
 
     // Section One / Section Two / FAQ = 2 ordinary top-level sections (FAQ pulled out separately)
-    expect(ir.sections.map((s) => plainText(s.title))).toEqual(["Section One", "Section Two"]);
+    expect(ir.sections.map((s) => plainText(s.title))).toEqual(["Section One", "Section Two", "After FAQ"]);
 
     const sectionOne = ir.sections[0]!;
     expect(sectionOne.children.map((c) => plainText(c.title))).toEqual(["Sub One"]);
@@ -117,12 +127,14 @@ describe("parseDocx (end-to-end against an in-memory synthetic DOCX)", () => {
     const sectionTwo = ir.sections[1]!;
     expect(sectionTwo.directContent[0]).toMatchObject({ type: "list", ordered: true, start: 1 });
     expect(sectionTwo.directContent[1]).toMatchObject({ type: "table", headerRows: 1 });
+    expect(sectionTwo.directContent[2]).toMatchObject({ type: "table", headerRows: 0 });
     if (sectionTwo.directContent[1]?.type === "table") {
       expect(sectionTwo.directContent[1].rows).toHaveLength(2);
       expect(sectionTwo.directContent[1].rows[0]!.map((cell) => plainText(cell.content))).toEqual(["H1", "H2"]);
     }
 
     expect(ir.faq?.items).toHaveLength(2);
+    expect(ir.faq?.position).toBe(2);
     expect(ir.faq?.items.map((i) => plainText(i.question))).toEqual(["Question one?", "Question two?"]);
     expect(ir.faq?.items.map((i) => (i.answer[0]?.type === "paragraph" ? plainText(i.answer[0].content) : ""))).toEqual([
       "Answer one.",

@@ -195,43 +195,20 @@ function findParentInStack(stack: StackEntry[], node: SectionNode): SectionNode 
 export type WelcomeExtractionResult = {
   title: InlineText[];
   paragraph: ContentNode;
+  following: ContentNode[];
   h1SourceRef: string;
   paragraphSourceRef: string;
   ignored: IgnoredElement[];
 };
 
 /**
- * FR-005: exactly one primary Heading 1; its text is the Welcome title and
- * the first non-empty normal paragraph after it is the Welcome paragraph.
- * Any other non-blank content between H1 and the first following heading is
- * a validation error by default (no silent drops, no profile rule configured yet).
+ * The Heading 1 text is the welcome title. Every non-empty block before the
+ * next heading stays with it: the first block is the welcome paragraph, and
+ * any further paragraphs, lists, or tables follow it.
  */
 export function extractWelcome(betweenH1AndFirstHeading: SourceBlock[], h1: { text: InlineText[]; sourceRef: string }): WelcomeExtractionResult {
-  let paragraph: { content: InlineText[]; sourceRef: string } | undefined;
-  const extras: SourceBlock[] = [];
-  const ignored: IgnoredElement[] = [];
-
-  for (const block of betweenH1AndFirstHeading) {
-    if (block.kind === "paragraph") {
-      const text = plainText(block.text).trim();
-      if (text.length === 0) {
-        ignored.push({ sourceRef: block.sourceRef, reason: "blank-formatting-paragraph", description: "blank paragraph" });
-        continue;
-      }
-      if (!paragraph) {
-        paragraph = { content: block.text, sourceRef: block.sourceRef };
-        continue;
-      }
-      extras.push(block);
-    } else if (block.kind === "image") {
-      ignored.push({ sourceRef: block.sourceRef, reason: "unsupported-image", description: block.description });
-    } else if (block.kind === "ignored") {
-      ignored.push({ sourceRef: block.sourceRef, reason: "unsupported-element", description: block.description });
-    } else {
-      extras.push(block);
-    }
-  }
-
+  const { nodes, ignored } = groupContentNodes(betweenH1AndFirstHeading);
+  const paragraph = nodes[0];
   if (!paragraph) {
     throw new ImportValidationError(
       "missing-welcome-paragraph",
@@ -240,20 +217,12 @@ export function extractWelcome(betweenH1AndFirstHeading: SourceBlock[], h1: { te
     );
   }
 
-  if (extras.length > 0) {
-    throw new ImportValidationError(
-      "unmapped-welcome-content",
-      `Content found between Heading 1 (${h1.sourceRef}) and the first following heading that has no defined destination ` +
-        `(first unmapped element at ${extras[0]!.sourceRef}). Configure an explicit profile rule to map it, or remove it from the source.`,
-      extras[0]!.sourceRef,
-    );
-  }
-
   return {
     title: h1.text,
-    paragraph: { type: "paragraph", content: paragraph.content, sourceRef: paragraph.sourceRef },
+    paragraph,
+    following: nodes.slice(1),
     h1SourceRef: h1.sourceRef,
-    paragraphSourceRef: paragraph.sourceRef,
+    paragraphSourceRef: contentNodeSourceRefs(paragraph)[0] ?? h1.sourceRef,
     ignored,
   };
 }

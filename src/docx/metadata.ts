@@ -7,13 +7,11 @@ export type MetadataPatterns = {
   metaDescriptionPattern: RegExp;
 };
 
-// Capture groups use `.*` (not `.+`) so a bare "MT:"/"MD:" with nothing after
-// it still matches the prefix and hits the explicit empty-value check below,
-// instead of falling through as unrecognized preamble and reporting a
-// confusing "missing" error for a prefix that was actually present.
+// Capture groups use `.*` (not `.+`) so a bare prefix with nothing after it
+// still matches and hits the explicit empty-value check below.
 export const DEFAULT_METADATA_PATTERNS: MetadataPatterns = {
-  metaTitlePattern: /^\s*MT\s*:\s*(.*)$/i,
-  metaDescriptionPattern: /^\s*MD\s*:\s*(.*)$/i,
+  metaTitlePattern: /^\s*(?:MT|Meta\s+Title)\s*:\s*(.*)$/i,
+  metaDescriptionPattern: /^\s*(?:MD|Meta\s+Description)\s*:\s*(.*)$/i,
 };
 
 export type MetadataExtractionResult = {
@@ -30,10 +28,9 @@ export type MetadataExtractionResult = {
 
 /**
  * FR-004: metadata must never fall back to "first two non-empty paragraphs" -
- * only explicit MT:/MD: prefixed paragraphs found before the first Heading 1
- * are accepted. Everything else before that boundary - including MT:/MD: not
- * being present at all - is reported as ignored preamble (FR-005 handles the
- * boundary itself), since the importer does not yet write SEO meta anywhere.
+ * only an explicit title or description line before the first Heading 1 is
+ * accepted (`MT:` / `Meta Title:`, `MD:` / `Meta Description:`). Everything
+ * else before that boundary is reported as ignored preamble.
  */
 export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPatterns = DEFAULT_METADATA_PATTERNS): MetadataExtractionResult {
   const firstH1Index = blocks.findIndex((b) => b.kind === "heading" && b.level === 1);

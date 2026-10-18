@@ -54,12 +54,22 @@ describe("extractMetadata", () => {
     expect(result.seo.description).toBe("");
   });
 
-  it("treats no MT:/MD: at all as empty metadata, ignoring any preamble", () => {
+  it("reads Meta Title and Meta Description, and leaves a slug line in the preamble", () => {
     const blocks: SourceBlock[] = [
-      para(0, "Meta Title: Not the shorthand format"),
-      para(1, "Meta Description: Also not the shorthand format"),
-      heading(2, 1, "Title"),
+      para(0, "Meta Title: Non GamStop Betting Sites UK: 10 Bookies Compared for 2026"),
+      para(1, ""),
+      para(2, "Meta Description: Non GamStop betting sites for UK punters, ranked on payout speed."),
+      para(3, "slug: new"),
+      heading(4, 1, "Non GamStop Betting Sites UK"),
     ];
+    const result = extractMetadata(blocks);
+    expect(result.seo.title).toBe("Non GamStop Betting Sites UK: 10 Bookies Compared for 2026");
+    expect(result.seo.description).toBe("Non GamStop betting sites for UK punters, ranked on payout speed.");
+    expect(result.preamble.map((block) => block.sourceRef)).toEqual(["p[1]", "p[3]"]);
+  });
+
+  it("treats no title or description line as empty metadata, ignoring any preamble", () => {
+    const blocks: SourceBlock[] = [para(0, "Notes for the editor"), para(1, "slug: new"), heading(2, 1, "Title")];
     const result = extractMetadata(blocks);
     expect(result.seo.title).toBe("");
     expect(result.seo.description).toBe("");

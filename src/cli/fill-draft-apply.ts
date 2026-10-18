@@ -2,8 +2,11 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 import { loadWordPressCredentials, MissingCredentialsError } from "../security/credentials.js";
 import { loadEnvFile } from "../security/load-env.js";
-import { fetchPageForEdit, WordPressReadError } from "../wordpress/rest-read.js";
+import { fetchPageForEdit, WordPressReadError, wpGetJson } from "../wordpress/rest-read.js";
 import { wpPutJson, WordPressWriteError } from "../wordpress/rest-write.js";
+
+const YOAST_TITLE = "_yoast_wpseo_title";
+const YOAST_DESCRIPTION = "_yoast_wpseo_metadesc";
 
 type FillDraftPlan = {
   version: 1;
@@ -22,12 +25,10 @@ export type FillDraftApplyOptions = {
 };
 
 /**
- * Writes the content produced by fill-draft to WordPress. Only ever sends
- * `content` and an explicit `status: "draft"` - it never touches ACF/Yoast
- * meta (no verified write path exists for those on this site) and never
- * publishes. Refuses if the page has picked up content or changed status/
- * modified time since the plan was made, since the whole safety model here
- * is "only ever fill a page that is still empty".
+ * Writes the content produced by fill-draft to WordPress, plus the SEO title
+ * and description from the Word document (MT: / MD:) into Yoast's fields.
+ * Only ever sends `status: "draft"`. Never publishes. Refuses if the page has
+ * picked up content or changed status/modified time since the plan was made.
  */
 export async function runFillDraftApply(options: FillDraftApplyOptions): Promise<number> {
   loadEnvFile();
@@ -82,15 +83,18 @@ export async function runFillDraftApply(options: FillDraftApplyOptions): Promise
     return 1;
   }
 
+  const yoastMeta: Record<string, string> = {};
+  if (plan.seoTitle.trim()) yoastMeta[YOAST_TITLE] = plan.seoTitle.trim();
+  if (plan.seoDescription.trim()) yoastMeta[YOAST_DESCRIPTION] = plan.seoDescription.trim();
+
   try {
-    const result = await wpPutJson<{ id: number; status: string; modified_gmt: string; link: string }>(
-      credentials,
-      `/wp-json/wp/v2/pages/${plan.pageId}`,
-      { content: contentHtml, status: "draft" },
-    );
+    const result = await wpPutJson<{ id: number; status: string; link: string }>(credentials, `/wp-json/wp/v2/pages/${plan.pageId}`, {
+      content: contentHtml,
+      status: "draft",
+      ...(Object.keys(yoastMeta).length > 0 ? { meta: yoastMeta } : {}),
+    });
     process.stdout.write(`Wrote content to page ${result.id}. Status: ${result.status}. Link: ${result.link}\n`);
-    process.stdout.write(`SEO title/description were NOT written (no verified meta path) - set manually if needed:\n`);
-    process.stdout.write(`  SEO title: ${plan.seoTitle}\n  SEO description: ${plan.seoDescription}\n`);
+    process.stdout.write(await yoastWriteReport(credentials, plan.pageId, yoastMeta, plan));
     return 0;
   } catch (error) {
     if (error instanceof WordPressWriteError) {
@@ -99,4 +103,30 @@ export async function runFillDraftApply(options: FillDraftApplyOptions): Promise
     }
     throw error;
   }
+}
+
+async function yoastWriteReport(
+  credentials: Parameters<typeof wpGetJson>[0],
+  pageId: number,
+  sent: Record<string, string>,
+  plan: FillDraftPlan,
+): Promise<string> {
+  if (Object.keys(sent).length === 0) {
+    return "Yoast fields were left unchanged because the document has no SEO title or description.\n";
+  }
+  try {
+    const saved = await wpGetJson<{ meta?: Record<string, unknown> }>(credentials, `/wp-json/wp/v2/pages/${pageId}?context=edit`);
+    const meta = saved.meta ?? {};
+    const titleSaved = !(YOAST_TITLE in sent) || meta[YOAST_TITLE] === sent[YOAST_TITLE];
+    const descriptionSaved = !(YOAST_DESCRIPTION in sent) || meta[YOAST_DESCRIPTION] === sent[YOAST_DESCRIPTION];
+    if (titleSaved && descriptionSaved) {
+      return `Yoast SEO title: ${plan.seoTitle}\nYoast SEO description: ${plan.seoDescription}\n`;
+    }
+  } catch (error) {
+    if (!(error instanceof WordPressReadError)) throw error;
+  }
+  return (
+    "Content was written, but Yoast did not keep the SEO fields. On pages WordPress ignores these keys until they are registered for the REST API.\n" +
+    `  SEO title: ${plan.seoTitle}\n  SEO description: ${plan.seoDescription}\n`
+  );
 }

@@ -2,7 +2,7 @@ import type { ArticleIR, IgnoredElement } from "../model/article-ir.js";
 import { plainText } from "../model/article-ir.js";
 import { ImportValidationError, WarningCollector } from "../model/validation.js";
 import { extractFaq } from "../transform/build-faq.js";
-import { extractWelcome, buildSectionTree } from "../transform/build-outline.js";
+import { extractWelcome, buildSectionTree, contentNodeSourceRefs } from "../transform/build-outline.js";
 import { checkCoverage } from "../transform/coverage.js";
 import { extractBlocks, type SourceBlock } from "./extract.js";
 import { DEFAULT_METADATA_PATTERNS, extractMetadata, type MetadataPatterns } from "./metadata.js";
@@ -80,8 +80,9 @@ export async function parseDocx(filePath: string, buffer: Buffer, options: Parse
     mdSourceRef: metadata.mdSourceRef,
     h1SourceRef: welcome.h1SourceRef,
     welcomeParagraphSourceRef: welcome.paragraphSourceRef,
+    welcomeSourceRefs: [welcome.paragraph, ...welcome.following].flatMap(contentNodeSourceRefs),
     sections: remainingSections,
-    faq: faq ? { headingSourceRef: faq.headingSourceRef, items: faq.items } : undefined,
+    faq: faq ? { headingSourceRef: faq.headingSourceRef, items: faq.items, lead: faq.lead } : undefined,
     ignored,
   });
 
@@ -95,9 +96,9 @@ export async function parseDocx(filePath: string, buffer: Buffer, options: Parse
       importedAt: preflight.importedAt,
     },
     seo: metadata.seo,
-    welcome: { title: welcome.title, paragraph: welcome.paragraph },
+    welcome: { title: welcome.title, paragraph: welcome.paragraph, following: welcome.following },
     sections: remainingSections,
-    faq: faq ? { heading: faq.heading, items: faq.items } : undefined,
+    faq: faq ? { heading: faq.heading, items: faq.items, lead: faq.lead, position: faq.position } : undefined,
     ignored,
     warnings: warnings.warnings,
   };

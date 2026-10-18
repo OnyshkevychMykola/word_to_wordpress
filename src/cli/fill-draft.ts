@@ -8,6 +8,7 @@ import { renderInspectReport } from "../report/render-report.js";
 import { loadWordPressCredentials, MissingCredentialsError } from "../security/credentials.js";
 import { loadEnvFile } from "../security/load-env.js";
 import { buildCoreContentHtml, type AcfFaqFieldKeys, type WrapperBlocks } from "../transform/serialize-core-content.js";
+import { themePreset } from "../theme/presets.js";
 import { fetchPageForEdit, parseTargetPageId, WordPressReadError } from "../wordpress/rest-read.js";
 
 /**
@@ -59,6 +60,8 @@ export type FillDraftPlanOptions = {
   acfFaqRepeaterKey?: string;
   acfFaqQuestionKey?: string;
   acfFaqAnswerKey?: string;
+  theme?: string;
+  mediaSections?: number[];
 };
 
 export class FillDraftSourceError extends Error {
@@ -152,32 +155,53 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     return 1;
   }
 
-  for (const [fieldName, value] of [
-    ["--container-block", options.containerBlock],
-    ["--section-block", options.sectionBlock],
-  ] as const) {
-    const error = value !== undefined ? blockNameError(fieldName, value) : null;
-    if (error) {
-      process.stderr.write(`${error}\n`);
+  const preset = themePreset(options.theme);
+  if (options.theme?.trim() && !preset) {
+    process.stderr.write(`Unknown theme "${options.theme}". Use tc-review or jupiter.\n`);
+    return 1;
+  }
+
+  const acfFaqKeys = [options.acfFaqRepeaterKey, options.acfFaqQuestionKey, options.acfFaqAnswerKey];
+  const acfFaqKeysGiven = acfFaqKeys.filter((value) => value !== undefined).length;
+  const wrapperBlocks: WrapperBlocks | undefined = preset
+    ? { container: preset.container, section: preset.section }
+    : { container: options.containerBlock, section: options.sectionBlock };
+  const acfFaqFields: AcfFaqFieldKeys | undefined = preset
+    ? undefined
+    : acfFaqKeysGiven === 3
+      ? { repeater: options.acfFaqRepeaterKey!, question: options.acfFaqQuestionKey!, answer: options.acfFaqAnswerKey! }
+      : undefined;
+
+  if (!preset) {
+    for (const [fieldName, value] of [
+      ["--container-block", options.containerBlock],
+      ["--section-block", options.sectionBlock],
+    ] as const) {
+      const error = value !== undefined ? blockNameError(fieldName, value) : null;
+      if (error) {
+        process.stderr.write(`${error}\n`);
+        return 1;
+      }
+    }
+    if (acfFaqKeysGiven > 0 && acfFaqKeysGiven < 3) {
+      process.stderr.write(
+        `--acf-faq-repeater-key, --acf-faq-question-key and --acf-faq-answer-key must all be passed together (or none at all).\n`,
+      );
       return 1;
     }
   }
 
-  const acfFaqKeys = [options.acfFaqRepeaterKey, options.acfFaqQuestionKey, options.acfFaqAnswerKey];
-  const acfFaqKeysGiven = acfFaqKeys.filter((v) => v !== undefined).length;
-  if (acfFaqKeysGiven > 0 && acfFaqKeysGiven < 3) {
-    process.stderr.write(
-      `--acf-faq-repeater-key, --acf-faq-question-key and --acf-faq-answer-key must all be passed together (or none at all).\n`,
-    );
+  if (options.mediaSections?.some((index) => index >= 0) && !preset) {
+    process.stderr.write("A media block needs a theme: tc-review or jupiter.\n");
     return 1;
   }
-  const acfFaqFields: AcfFaqFieldKeys | undefined =
-    acfFaqKeysGiven === 3
-      ? { repeater: options.acfFaqRepeaterKey!, question: options.acfFaqQuestionKey!, answer: options.acfFaqAnswerKey! }
-      : undefined;
 
-  const wrapperBlocks: WrapperBlocks | undefined = { container: options.containerBlock, section: options.sectionBlock };
-  const contentHtml = buildCoreContentHtml(ir, { acfFaqFields, wrapperBlocks });
+  const contentHtml = buildCoreContentHtml(ir, {
+    acfFaqFields,
+    wrapperBlocks,
+    faqMarkup: preset?.faqMarkup,
+    mediaSections: options.mediaSections,
+  });
   const plan = {
     version: 1 as const,
     pageId,
@@ -205,11 +229,11 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     `Target      : page ${pageId} [${page.status}]\n` +
     `URL         : ${page.link}\n` +
     `Plan hash   : ${planHash}\n\n` +
-    `SEO title (not written, no verified meta path): ${ir.seo.title}\n` +
-    `SEO description (not written, no verified meta path): ${ir.seo.description}\n\n` +
+    `SEO title (Yoast): ${ir.seo.title}\n` +
+    `SEO description (Yoast): ${ir.seo.description}\n\n` +
     `Content will be written as plain core Gutenberg blocks (heading/paragraph/list/table).\n` +
     `Wrapper blocks : ${wrapperBlocksSummary}\n` +
-    `FAQ block   : ${acfFaqFields ? "real acf/faq (field keys given for this run)" : "fallback Section (no acf/faq field keys given for this run)"}\n` +
+    `FAQ block   : ${preset ? `theme ${preset.id}` : acfFaqFields ? "real acf/faq (field keys given for this run)" : "fallback Section (no acf/faq field keys given for this run)"}\n` +
     `Status will remain "draft" - fill-draft-apply never publishes.\n` +
     `Zero WordPress writes were made.\n`;
   await writeFile(join(options.out, "fill-draft-report.txt"), report, "utf8");

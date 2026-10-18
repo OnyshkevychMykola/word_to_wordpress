@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ArticleIR, ContentNode, SectionNode } from "../model/article-ir.js";
+import type { ArticleIR, ContentNode, InlineText, SectionNode } from "../model/article-ir.js";
 import { plainText } from "../model/article-ir.js";
 import type { RewriteProvider } from "./rewrite-provider.js";
 
@@ -21,8 +21,27 @@ export class ParaphraseError extends Error {
   }
 }
 
-function setInline(text: string) {
-  return [{ text, marks: [] }];
+function setInline(text: string): InlineText[] {
+  if (!/<b>/i.test(text)) return [{ text, marks: [] }];
+  const parts = text.split(/(<\/?b>)/i);
+  const runs: InlineText[] = [];
+  let bold = false;
+  for (const part of parts) {
+    if (part.toLowerCase() === "<b>") {
+      bold = true;
+      continue;
+    }
+    if (part.toLowerCase() === "</b>") {
+      bold = false;
+      continue;
+    }
+    if (part) runs.push({ text: part, marks: bold ? [{ type: "strong" }] : [] });
+  }
+  return runs.length > 0 ? runs : [{ text, marks: [] }];
+}
+
+function markedText(runs: InlineText[]): string {
+  return runs.map((run) => (run.marks.some((mark) => mark.type === "strong") ? `<b>${run.text}</b>` : run.text)).join("");
 }
 
 function mapText(ir: ArticleIR, visitor: (id: string, text: string) => string): ArticleIR {
@@ -34,10 +53,11 @@ function mapText(ir: ArticleIR, visitor: (id: string, text: string) => string): 
   next.welcome.title = setInline(take("welcome.title", plainText(next.welcome.title)));
   const welcomeBody = next.welcome.paragraph;
   if (welcomeBody.type === "paragraph") {
-    welcomeBody.content = setInline(take("welcome.paragraph", plainText(welcomeBody.content)));
+    welcomeBody.content = setInline(take("welcome.paragraph", markedText(welcomeBody.content)));
   } else {
     rewriteNode(welcomeBody, "welcome", 0, take);
   }
+  (next.welcome.following ?? []).forEach((node, index) => rewriteNode(node, "welcome.following", index, take));
 
   const walkSections = (sections: SectionNode[], prefix: string) => {
     sections.forEach((section, index) => {
@@ -51,13 +71,15 @@ function mapText(ir: ArticleIR, visitor: (id: string, text: string) => string): 
 
   if (next.faq) {
     next.faq.heading = setInline(take("faq.heading", plainText(next.faq.heading)));
+    (next.faq.lead ?? []).forEach((node, index) => rewriteNode(node, "faq.lead", index, take));
     next.faq.items.forEach((item, index) => {
       item.question = setInline(take(`faq.${index}.question`, plainText(item.question)));
       item.answer.forEach((node, answerIndex) => {
-        if (node.type !== "paragraph") {
-          throw new ParaphraseError("unsupported-faq-answer", "FAQ answers must be paragraphs.");
+        if (node.type === "paragraph") {
+          node.content = setInline(take(`faq.${index}.answer.${answerIndex}`, markedText(node.content)));
+          return;
         }
-        node.content = setInline(take(`faq.${index}.answer.${answerIndex}`, plainText(node.content)));
+        rewriteNode(node, `faq.${index}.answer`, answerIndex, take);
       });
     });
   }
@@ -67,12 +89,12 @@ function mapText(ir: ArticleIR, visitor: (id: string, text: string) => string): 
 
 function rewriteNode(node: ContentNode, path: string, nodeIndex: number, take: (id: string, text: string) => string): void {
   if (node.type === "paragraph") {
-    node.content = setInline(take(`${path}.p.${nodeIndex}`, plainText(node.content)));
+    node.content = setInline(take(`${path}.p.${nodeIndex}`, markedText(node.content)));
     return;
   }
   if (node.type === "list") {
     node.items.forEach((item, itemIndex) => {
-      item.content = setInline(take(`${path}.list.${nodeIndex}.item.${itemIndex}`, plainText(item.content)));
+      item.content = setInline(take(`${path}.list.${nodeIndex}.item.${itemIndex}`, markedText(item.content)));
     });
     return;
   }
@@ -158,7 +180,9 @@ export function paraphraseSystemPrompt(options?: { lang?: string; prompt?: strin
   const custom = options?.prompt?.replace(/\s+$/g, "").replace(/^\s+/g, "");
   const base = custom ? custom : DEFAULT_PARAPHRASE_PROMPT;
   const language = options?.lang?.replace(/[\r\n]/g, " ").trim().slice(0, 40);
-  return language ? `${base}\nWrite every text value in ${language}.` : base;
+  const lines = [base, "Keep any <b> tags already present in a text value."];
+  if (language) lines.push(`Write every text value in ${language}.`);
+  return lines.join("\n");
 }
 
 export async function paraphraseArticle(ir: ArticleIR, provider: RewriteProvider, options?: { lang?: string; prompt?: string }): Promise<ArticleIR> {

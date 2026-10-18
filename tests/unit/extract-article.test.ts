@@ -132,4 +132,21 @@ describe("extractArticle", () => {
       text: "A casino that lets you play before uploading documents.",
     });
   });
+
+  it("keeps bold words inside a paragraph", () => {
+    const article = extractArticle(
+      `<!DOCTYPE html><html><body><main><h1>Bonus</h1><p>The <strong>welcome bonus</strong> is 100 spins.</p></main></body></html>`,
+      "https://example.com/bold",
+    );
+    const paragraph = article.blocks.find((block) => block.type === "paragraph");
+    expect(paragraph).toMatchObject({
+      type: "paragraph",
+      text: "The welcome bonus is 100 spins.",
+      runs: [
+        { text: "The ", bold: false },
+        { text: "welcome bonus", bold: true },
+        { text: " is 100 spins.", bold: false },
+      ],
+    });
+  });
 });

@@ -100,11 +100,17 @@ export type ArticleIR = {
   welcome: {
     title: InlineText[];
     paragraph: ContentNode;
+    /** Blocks after the first welcome paragraph and before the first section. */
+    following?: ContentNode[];
   };
   sections: SectionNode[];
   faq?: {
     heading: InlineText[];
     items: FAQItem[];
+    /** Paragraphs, lists, or tables between the FAQ heading and the first question. */
+    lead?: ContentNode[];
+    /** Index in `sections` where the FAQ block is inserted. Omitted means after every section. */
+    position?: number;
   };
   ignored: IgnoredElement[];
   warnings: ValidationMessage[];

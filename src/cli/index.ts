@@ -62,6 +62,7 @@ program
   .requiredOption("--target <url>", "target WordPress edit URL or page ID")
   .requiredOption("--out <dir>", "directory to write the plan artifacts into")
   .option("--force", "allow targeting a page that already has content (still requires status=draft)", false)
+  .option("--theme <id>", "tc-review or jupiter. Sets the container, section, and FAQ markup for that theme.")
   .option(
     "--container-block <name>",
     "outer container block name (e.g. hc/container), verified against this target site's own real page. Independent of --section-block - pass either, both, or neither.",
@@ -89,6 +90,7 @@ program
       target: opts.target,
       out: opts.out,
       force: opts.force,
+      theme: opts.theme,
       containerBlock: opts.containerBlock,
       sectionBlock: opts.sectionBlock,
       acfFaqRepeaterKey: opts.acfFaqRepeaterKey,

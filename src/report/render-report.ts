@@ -39,6 +39,10 @@ export function renderInspectReport(ir: ArticleIR): string {
   lines.push("--- Welcome ---");
   lines.push(`Title       : ${plainText(ir.welcome.title).trim()}`);
   lines.push(`Paragraph   : ${ir.welcome.paragraph.type === "paragraph" ? plainText(ir.welcome.paragraph.content).trim() : "(non-paragraph)"}`);
+  for (const node of ir.welcome.following ?? []) {
+    const text = node.type === "paragraph" ? plainText(node.content).trim() : `(${node.type})`;
+    lines.push(`Also        : ${text}`);
+  }
   lines.push("");
 
   lines.push(`--- Sections (${ir.sections.length} top-level) ---`);
