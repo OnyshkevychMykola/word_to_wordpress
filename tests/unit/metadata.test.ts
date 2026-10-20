@@ -54,7 +54,7 @@ describe("extractMetadata", () => {
     expect(result.seo.description).toBe("");
   });
 
-  it("reads Meta Title and Meta Description, and leaves a slug line in the preamble", () => {
+  it("reads Meta Title, Meta Description, and the slug line", () => {
     const blocks: SourceBlock[] = [
       para(0, "Meta Title: Non GamStop Betting Sites UK: 10 Bookies Compared for 2026"),
       para(1, ""),
@@ -65,7 +65,8 @@ describe("extractMetadata", () => {
     const result = extractMetadata(blocks);
     expect(result.seo.title).toBe("Non GamStop Betting Sites UK: 10 Bookies Compared for 2026");
     expect(result.seo.description).toBe("Non GamStop betting sites for UK punters, ranked on payout speed.");
-    expect(result.preamble.map((block) => block.sourceRef)).toEqual(["p[1]", "p[3]"]);
+    expect(result.seo.slug).toBe("new");
+    expect(result.preamble.map((block) => block.sourceRef)).toEqual(["p[1]"]);
   });
 
   it("treats no title or description line as empty metadata, ignoring any preamble", () => {
@@ -73,7 +74,8 @@ describe("extractMetadata", () => {
     const result = extractMetadata(blocks);
     expect(result.seo.title).toBe("");
     expect(result.seo.description).toBe("");
-    expect(result.preamble.map((b) => b.sourceRef)).toEqual(["p[0]", "p[1]"]);
+    expect(result.seo.slug).toBe("new");
+    expect(result.preamble.map((b) => b.sourceRef)).toEqual(["p[0]"]);
   });
 
   it("rejects a duplicate MT: paragraph", () => {

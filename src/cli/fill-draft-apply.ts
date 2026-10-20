@@ -15,6 +15,9 @@ type FillDraftPlan = {
   modifiedGmt: string;
   seoTitle: string;
   seoDescription: string;
+  pageTitle?: string;
+  slug?: string;
+  excerpt?: string;
   allowNonEmpty: boolean;
   planHash: string;
 };
@@ -86,14 +89,22 @@ export async function runFillDraftApply(options: FillDraftApplyOptions): Promise
   const yoastMeta: Record<string, string> = {};
   if (plan.seoTitle.trim()) yoastMeta[YOAST_TITLE] = plan.seoTitle.trim();
   if (plan.seoDescription.trim()) yoastMeta[YOAST_DESCRIPTION] = plan.seoDescription.trim();
+  const pageFields: Record<string, string> = {};
+  if (plan.pageTitle?.trim()) pageFields.title = plan.pageTitle.trim();
+  if (plan.slug?.trim()) pageFields.slug = plan.slug.trim().toLowerCase().replace(/\s+/g, "-");
+  if (plan.excerpt?.trim()) pageFields.excerpt = plan.excerpt.trim();
 
   try {
     const result = await wpPutJson<{ id: number; status: string; link: string }>(credentials, `/wp-json/wp/v2/pages/${plan.pageId}`, {
       content: contentHtml,
       status: "draft",
+      ...pageFields,
       ...(Object.keys(yoastMeta).length > 0 ? { meta: yoastMeta } : {}),
     });
     process.stdout.write(`Wrote content to page ${result.id}. Status: ${result.status}. Link: ${result.link}\n`);
+    if (pageFields.title) process.stdout.write(`Page title (H1): ${pageFields.title}\n`);
+    if (pageFields.slug) process.stdout.write(`Slug: ${pageFields.slug}\n`);
+    if (pageFields.excerpt) process.stdout.write(`Intro under H1 saved as the page excerpt.\n`);
     process.stdout.write(await yoastWriteReport(credentials, plan.pageId, yoastMeta, plan));
     return 0;
   } catch (error) {

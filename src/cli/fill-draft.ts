@@ -3,6 +3,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 import { parseDocx } from "../docx/parse.js";
 import type { ArticleIR } from "../model/article-ir.js";
+import { plainText } from "../model/article-ir.js";
 import { ImportValidationError } from "../model/validation.js";
 import { renderInspectReport } from "../report/render-report.js";
 import { loadWordPressCredentials, MissingCredentialsError } from "../security/credentials.js";
@@ -23,6 +24,13 @@ import { fetchPageForEdit, parseTargetPageId, WordPressReadError } from "../word
  * CLI/GUI boundary, turns that into an immediate, actionable error.
  */
 const BLOCK_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+function welcomeExcerpt(ir: ArticleIR): string {
+  return [ir.welcome.paragraph, ...(ir.welcome.following ?? [])]
+    .map((node) => (node.type === "paragraph" ? plainText(node.content).trim() : ""))
+    .filter((text) => text.length > 0)
+    .join("\n\n");
+}
 
 function blockNameError(fieldName: string, value: string): string | null {
   if (BLOCK_NAME_PATTERN.test(value)) return null;
@@ -209,6 +217,9 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     modifiedGmt: page.modified_gmt,
     seoTitle: ir.seo.title,
     seoDescription: ir.seo.description,
+    pageTitle: plainText(ir.welcome.title).trim(),
+    slug: ir.seo.slug?.trim() ?? "",
+    excerpt: welcomeExcerpt(ir),
     allowNonEmpty: Boolean(options.force),
   };
   const planHash = createHash("sha256").update(JSON.stringify(plan)).update(contentHtml).digest("hex");
@@ -229,6 +240,9 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     `Target      : page ${pageId} [${page.status}]\n` +
     `URL         : ${page.link}\n` +
     `Plan hash   : ${planHash}\n\n` +
+    `Page title (H1): ${plainText(ir.welcome.title).trim()}\n` +
+    `Intro under H1: ${welcomeExcerpt(ir)}\n` +
+    `Slug        : ${ir.seo.slug?.trim() || "(unchanged)"}\n` +
     `SEO title (Yoast): ${ir.seo.title}\n` +
     `SEO description (Yoast): ${ir.seo.description}\n\n` +
     `Content will be written as plain core Gutenberg blocks (heading/paragraph/list/table).\n` +

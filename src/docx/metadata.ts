@@ -15,15 +15,17 @@ export const DEFAULT_METADATA_PATTERNS: MetadataPatterns = {
 };
 
 export type MetadataExtractionResult = {
-  seo: { title: string; description: string };
-  /** Blocks before the first Heading 1, excluding the MT:/MD: paragraphs themselves. */
+  seo: { title: string; description: string; slug?: string };
+  /** Blocks before the first Heading 1, excluding the title, description, and slug lines. */
   preamble: SourceBlock[];
   /** Index (within `blocks`) of the first Heading 1, or blocks.length if none exists. */
   firstH1Index: number;
-  /** sourceRef of the MT: paragraph, if one was found. */
+  /** sourceRef of the title paragraph, if one was found. */
   mtSourceRef?: string;
-  /** sourceRef of the MD: paragraph, if one was found. */
+  /** sourceRef of the description paragraph, if one was found. */
   mdSourceRef?: string;
+  /** sourceRef of the slug paragraph, if one was found. */
+  slugSourceRef?: string;
 };
 
 /**
@@ -42,6 +44,7 @@ export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPattern
 
   let titleMatch: { value: string; sourceRef: string } | undefined;
   let descriptionMatch: { value: string; sourceRef: string } | undefined;
+  let slugMatch: { value: string; sourceRef: string } | undefined;
   const preamble: SourceBlock[] = [];
 
   for (const block of beforeH1) {
@@ -58,6 +61,7 @@ export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPattern
 
     const titleGroups = patterns.metaTitlePattern.exec(trimmed);
     const descriptionGroups = patterns.metaDescriptionPattern.exec(trimmed);
+    const slugGroups = /^\s*slug\s*:\s*(.*)$/i.exec(trimmed);
 
     if (titleGroups) {
       if (titleMatch) {
@@ -85,6 +89,10 @@ export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPattern
         throw new ImportValidationError("empty-md", `MD: paragraph at ${block.sourceRef} has no value after the prefix.`, block.sourceRef);
       }
       descriptionMatch = { value, sourceRef: block.sourceRef };
+    } else if (slugGroups) {
+      const value = slugGroups[1]?.trim() ?? "";
+      if (value && !slugMatch) slugMatch = { value, sourceRef: block.sourceRef };
+      else preamble.push(block);
     } else {
       preamble.push(block);
     }
@@ -102,10 +110,11 @@ export function extractMetadata(blocks: SourceBlock[], patterns: MetadataPattern
   }
 
   return {
-    seo: { title: titleMatch?.value ?? "", description: descriptionMatch?.value ?? "" },
+    seo: { title: titleMatch?.value ?? "", description: descriptionMatch?.value ?? "", ...(slugMatch ? { slug: slugMatch.value } : {}) },
     preamble,
     firstH1Index,
     mtSourceRef: titleMatch?.sourceRef,
     mdSourceRef: descriptionMatch?.sourceRef,
+    slugSourceRef: slugMatch?.sourceRef,
   };
 }

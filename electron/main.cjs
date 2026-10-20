@@ -50,14 +50,14 @@ function settingsPath() {
 function readSettings() {
   try {
     const parsed = JSON.parse(fs.readFileSync(settingsPath(), "utf8"));
-    return { ...emptySettings, ...parsed };
+    return { ...emptySettings, ...parsed, themes: Array.isArray(parsed.themes) ? parsed.themes : [] };
   } catch {
-    return { ...emptySettings };
+    return { ...emptySettings, themes: [] };
   }
 }
 
-function writeSettings(input) {
-  const next = { ...emptySettings };
+function writeSettings(input, themes) {
+  const next = { ...emptySettings, themes };
   for (const key of Object.keys(emptySettings)) {
     next[key] = String(input?.[key] ?? "").trim();
   }
@@ -127,7 +127,9 @@ async function captureOutput(fn) {
 }
 
 ipcMain.handle("load-settings", async () => {
+  const { normalizeStoredThemes } = await themeModule();
   const settings = readSettings();
+  settings.themes = normalizeStoredThemes(settings.themes);
   if (!settings.paraphrasePrompt.trim()) {
     const { DEFAULT_PARAPHRASE_PROMPT } = await import("../dist/ai/paraphrase.js");
     settings.paraphrasePrompt = DEFAULT_PARAPHRASE_PROMPT;
@@ -135,7 +137,26 @@ ipcMain.handle("load-settings", async () => {
   return settings;
 });
 
-ipcMain.handle("save-settings", (_event, input) => writeSettings(input));
+async function themeModule() {
+  return import("../dist/theme/custom-theme.js");
+}
+
+ipcMain.handle("save-settings", async (_event, input) => {
+  const { normalizeStoredThemes } = await themeModule();
+  const themes = Array.isArray(input?.themes) ? normalizeStoredThemes(input.themes) : readSettings().themes;
+  return writeSettings(input, normalizeStoredThemes(themes));
+});
+
+ipcMain.handle("save-custom-theme", async (_event, input) => {
+  const { normalizeCustomTheme, normalizeStoredThemes, validateCustomTheme } = await themeModule();
+  const settings = readSettings();
+  const themes = normalizeStoredThemes(settings.themes);
+  const error = validateCustomTheme(input, themes.map((theme) => theme.name));
+  if (error) return { ok: false, message: error };
+  const theme = normalizeCustomTheme(input, `custom-${Date.now().toString(36)}`);
+  const next = writeSettings(settings, [...themes, theme]);
+  return { ok: true, theme, themes: next.themes };
+});
 
 ipcMain.handle("pick-docx", async () => {
   const result = await dialog.showOpenDialog(win, {
@@ -153,12 +174,9 @@ ipcMain.handle("run-preview", async (_event, payload) => {
   if (missing) return { ok: false, message: missing };
   applySettingsEnv(settings);
 
-  const {
-    docxPath,
-    targetUrl,
-    force,
-    theme,
-  } = payload;
+  const { docxPath, targetUrl, force, theme } = payload;
+  const { planFieldsForTheme, normalizeStoredThemes } = await themeModule();
+  const themeFields = planFieldsForTheme(theme, normalizeStoredThemes(settings.themes));
 
   const outDir = path.join(runsDir(), String(Date.now()));
   const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
@@ -168,7 +186,7 @@ ipcMain.handle("run-preview", async (_event, payload) => {
       target: targetUrl,
       out: outDir,
       force: Boolean(force),
-      theme,
+      ...themeFields,
     }),
   );
   if (exitCode !== 0) {
@@ -200,12 +218,13 @@ ipcMain.handle("run-page", async (_event, payload) => {
     }
 
     const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
+    const { planFieldsForTheme, normalizeStoredThemes } = await themeModule();
     const planned = await captureOutput(() =>
       runFillDraftPlan({
         ir: path.join(outDir, "article-ir.json"),
-      target: payload.targetUrl,
-      out: outDir,
-      theme: payload.theme,
+        target: payload.targetUrl,
+        out: outDir,
+        ...planFieldsForTheme(payload.theme, normalizeStoredThemes(settings.themes)),
       }),
     );
     if (planned.exitCode !== 0) {
@@ -229,14 +248,15 @@ ipcMain.handle("run-apply", async (_event, payload) => {
   let { outDir, confirmHash } = payload;
   if (Array.isArray(payload.mediaSections)) {
     const { runFillDraftPlan } = await import("../dist/cli/fill-draft.js");
+    const { planFieldsForTheme, normalizeStoredThemes } = await themeModule();
     const planned = await captureOutput(() =>
       runFillDraftPlan({
         ir: path.join(outDir, "article-ir.json"),
         target: payload.targetUrl,
         out: outDir,
-        theme: payload.theme,
         force: Boolean(payload.force),
         mediaSections: payload.mediaSections,
+        ...planFieldsForTheme(payload.theme, normalizeStoredThemes(settings.themes)),
       }),
     );
     if (planned.exitCode !== 0) {

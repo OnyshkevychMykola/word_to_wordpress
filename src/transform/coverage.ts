@@ -17,6 +17,7 @@ export type CoverageInput = {
   allBlocks: SourceBlock[];
   mtSourceRef?: string;
   mdSourceRef?: string;
+  slugSourceRef?: string;
   h1SourceRef: string;
   welcomeParagraphSourceRef: string;
   welcomeSourceRefs?: string[];
@@ -36,6 +37,7 @@ export function checkCoverage(input: CoverageInput): void {
   const covered = new Set<string>();
   if (input.mtSourceRef) covered.add(input.mtSourceRef);
   if (input.mdSourceRef) covered.add(input.mdSourceRef);
+  if (input.slugSourceRef) covered.add(input.slugSourceRef);
   covered.add(input.h1SourceRef);
   covered.add(input.welcomeParagraphSourceRef);
   for (const ref of input.welcomeSourceRefs ?? []) covered.add(ref);

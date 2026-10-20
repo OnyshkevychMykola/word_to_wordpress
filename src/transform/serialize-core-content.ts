@@ -182,10 +182,7 @@ function mediaBlockHtml(kind: ThemeId, title: string, nodes: ContentNode[]): str
 }
 
 function welcomeChildren(ir: ArticleIR): string[] {
-  const items: string[] = [];
-  const title = plainText(ir.welcome.title).trim();
-  if (title) items.push(heading(2, title));
-  items.push(contentNodeHtml(ir.welcome.paragraph));
+  const items = [contentNodeHtml(ir.welcome.paragraph)];
   for (const node of ir.welcome.following ?? []) items.push(contentNodeHtml(node));
   return items;
 }
@@ -298,6 +295,10 @@ export function buildCoreContentHtml(
   );
   const faqAt = ir.faq ? Math.min(ir.faq.position ?? sectionBlocks.length, sectionBlocks.length) : -1;
   if (ir.faq && faqAt >= 0) sectionBlocks.splice(faqAt, 0, wrapSection(faqChildren(ir, options?.acfFaqFields, options?.faqMarkup), wrapperBlocks));
-  const topBlocks = [wrapSection(welcomeChildren(ir), wrapperBlocks), ...sectionBlocks];
-  return wrapContainer(topBlocks, wrapperBlocks);
+  const body = wrapContainer(sectionBlocks, wrapperBlocks);
+  const welcome = welcomeChildren(ir)
+    .map((block) => block.trim())
+    .filter((block) => block.length > 0)
+    .join("\n\n");
+  return welcome ? `${welcome}\n\n${body}` : body;
 }

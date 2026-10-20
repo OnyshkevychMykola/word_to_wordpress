@@ -35,14 +35,15 @@ const wrapperBlocks = { container: "hc/container", section: "hc/alternate-group-
 describe("buildCoreContentHtml", () => {
   it("nests an h3 child as its own Section block inside the parent, not flattened alongside it, when wrapperBlocks is supplied", () => {
     const html = buildCoreContentHtml(ir, { wrapperBlocks });
-    const [container] = parseGutenberg(html);
+    const blocks = parseGutenberg(html);
+    const container = blocks.find((block) => block.name === "hc/container");
 
-    expect(container!.name).toBe("hc/container");
-    // welcome + the one h2 parent section only - the h3 child must NOT appear as a sibling top-level section.
+    expect(container?.name).toBe("hc/container");
+    expect(html.indexOf(">P</p>")).toBeLessThan(html.indexOf("wp:hc/container"));
     const topSections = container!.innerBlocks.filter((b) => b.name === "hc/alternate-group-section");
-    expect(topSections).toHaveLength(2);
+    expect(topSections).toHaveLength(1);
 
-    const parentSection = topSections[1]!;
+    const parentSection = topSections[0]!;
     expect(parentSection.innerHTML).toContain("Was ist BankonBet?");
 
     const nestedSections = parentSection.innerBlocks.filter((b) => b.name === "hc/alternate-group-section");
@@ -65,12 +66,12 @@ describe("buildCoreContentHtml", () => {
 
     expect(blocks.some((b) => b.name === "hc/container")).toBe(false);
     const topSections = blocks.filter((b) => b.name === "hc/alternate-group-section");
-    expect(topSections).toHaveLength(2);
+    expect(topSections).toHaveLength(1);
   });
 
   it("wraps in an outer container without per-section wrapping when only wrapperBlocks.container is given", () => {
     const html = buildCoreContentHtml(ir, { wrapperBlocks: { container: "hc/container" } });
-    const [container] = parseGutenberg(html);
+    const container = parseGutenberg(html).find((block) => block.name === "hc/container");
 
     expect(container!.name).toBe("hc/container");
     expect(container!.innerBlocks.some((b) => b.name === "hc/alternate-group-section")).toBe(false);

@@ -114,6 +114,24 @@ button:disabled {
   background: #2559c2;
 }
 
+.themePickerRow {
+  display: flex;
+  gap: 8px;
+  align-items: stretch;
+}
+
+.themePickerRow select {
+  flex: 1;
+}
+
+.addThemeButton {
+  width: 40px;
+  padding: 0;
+  font-size: 22px;
+  font-weight: 600;
+  line-height: 1;
+}
+
 .mediaBlockChoice {
   display: flex;
   align-items: flex-start;

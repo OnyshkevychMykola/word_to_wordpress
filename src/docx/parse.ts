@@ -78,6 +78,7 @@ export async function parseDocx(filePath: string, buffer: Buffer, options: Parse
     allBlocks: blocks,
     mtSourceRef: metadata.mtSourceRef,
     mdSourceRef: metadata.mdSourceRef,
+    slugSourceRef: metadata.slugSourceRef,
     h1SourceRef: welcome.h1SourceRef,
     welcomeParagraphSourceRef: welcome.paragraphSourceRef,
     welcomeSourceRefs: [welcome.paragraph, ...welcome.following].flatMap(contentNodeSourceRefs),

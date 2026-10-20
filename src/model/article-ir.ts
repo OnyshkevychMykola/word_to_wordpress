@@ -96,6 +96,7 @@ export type ArticleIR = {
   seo: {
     title: string;
     description: string;
+    slug?: string;
   };
   welcome: {
     title: InlineText[];

@@ -143,6 +143,20 @@ describe("extractFaq", () => {
     expect(faq?.lead?.[0] && plainText(faq.lead[0].type === "paragraph" ? faq.lead[0].content : [])).toBe("A short note before the questions.");
   });
 
+  it("treats a translated frequently-asked heading as the FAQ block", () => {
+    const before = section({ level: 2, sourceRef: "p[0]", title: text("Intro") });
+    const faqSection = section({
+      level: 2,
+      sourceRef: "p[1]",
+      title: text("Perguntas frequentes sobre a Superbet Brasil"),
+      children: [section({ level: 3, sourceRef: "p[2]", title: text("O site é legal?"), directContent: [paragraph("p[3]", "Sim.")] })],
+    });
+    const { faq, remainingSections } = extractFaq([before, faqSection], ["faq"]);
+    expect(remainingSections.map((item) => item.title[0]!.text)).toEqual(["Intro"]);
+    expect(plainText(faq!.heading)).toBe("Perguntas frequentes sobre a Superbet Brasil");
+    expect(faq?.items[0]!.question[0]!.text).toBe("O site é legal?");
+  });
+
   it("returns undefined when no section matches the configured aliases", () => {
     const ordinary = section({ level: 2, sourceRef: "p[0]", title: text("Bonuses") });
     const { faq, remainingSections } = extractFaq([ordinary], ["faq"]);

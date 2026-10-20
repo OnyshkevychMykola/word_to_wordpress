@@ -183,7 +183,7 @@ document.getElementById("mediaBlockWriteButton").addEventListener("click", async
 async function writeDraft(state, statusNode, reportNode, button, invalidate, context) {
   if (!state.outDir || !state.planHash) return;
   if (context?.media) {
-    if (!context.theme) {
+    if (context.theme !== "tc-review" && context.theme !== "jupiter") {
       setStatus(statusNode, "Для media block оберіть тему TC review або Jupiter.", "error");
       return;
     }
@@ -281,7 +281,73 @@ const settingsFields = {
 async function loadSettingsForm() {
   const settings = await window.api.loadSettings();
   for (const [key, input] of Object.entries(settingsFields)) input.value = settings[key] || "";
+  fillThemeSelects(settings.themes || []);
 }
+
+const builtinThemeOptions = [
+  ["", "Без теми"],
+  ["tc-review", "TC review"],
+  ["jupiter", "Jupiter"],
+];
+
+function fillThemeSelects(themes, preferred) {
+  for (const select of [wordThemeSelect, pageThemeSelect]) {
+    const current = preferred?.select === select ? preferred.value : select.value;
+    select.replaceChildren();
+    for (const [value, label] of builtinThemeOptions) {
+      const option = document.createElement("option");
+      option.value = value;
+      option.textContent = label;
+      select.append(option);
+    }
+    for (const theme of themes) {
+      const option = document.createElement("option");
+      option.value = theme.id;
+      option.textContent = theme.name;
+      select.append(option);
+    }
+    select.value = [...select.options].some((option) => option.value === current) ? current : "";
+  }
+}
+
+const customThemeForm = document.getElementById("customThemeForm");
+const customThemeFields = {
+  name: document.getElementById("customThemeName"),
+  container: document.getElementById("customThemeContainer"),
+  section: document.getElementById("customThemeSection"),
+  faqRepeater: document.getElementById("customThemeFaqRepeater"),
+  faqQuestion: document.getElementById("customThemeFaqQuestion"),
+  faqAnswer: document.getElementById("customThemeFaqAnswer"),
+};
+let customThemeTarget = wordThemeSelect;
+
+function openCustomThemeForm(select) {
+  customThemeTarget = select;
+  for (const input of Object.values(customThemeFields)) input.value = "";
+  setStatus(document.getElementById("customThemeStatus"), "", "");
+  customThemeForm.hidden = false;
+  customThemeForm.scrollIntoView({ block: "nearest" });
+  customThemeFields.name.focus();
+}
+
+document.getElementById("wordAddThemeButton").addEventListener("click", () => openCustomThemeForm(wordThemeSelect));
+document.getElementById("pageAddThemeButton").addEventListener("click", () => openCustomThemeForm(pageThemeSelect));
+document.getElementById("customThemeCancelButton").addEventListener("click", () => {
+  customThemeForm.hidden = true;
+});
+
+document.getElementById("customThemeSaveButton").addEventListener("click", async () => {
+  const payload = {};
+  for (const [key, input] of Object.entries(customThemeFields)) payload[key] = input.value;
+  const result = await window.api.saveCustomTheme(payload);
+  if (!result.ok) {
+    setStatus(document.getElementById("customThemeStatus"), result.message, "error");
+    return;
+  }
+  fillThemeSelects(result.themes, { select: customThemeTarget, value: result.theme.id });
+  customThemeTarget.dispatchEvent(new Event("input"));
+  customThemeForm.hidden = true;
+});
 
 document.getElementById("settingsSaveButton").addEventListener("click", async () => {
   const payload = {};
