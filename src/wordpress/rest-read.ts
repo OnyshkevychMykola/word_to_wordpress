@@ -61,6 +61,7 @@ export type EditPage = {
   modified_gmt: string;
   title: { raw?: string; rendered?: string };
   content: { raw?: string; rendered?: string };
+  acf?: unknown;
   yoast_head_json?: { title?: string; description?: string };
 };
 

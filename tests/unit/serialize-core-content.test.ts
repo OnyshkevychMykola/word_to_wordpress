@@ -39,7 +39,7 @@ describe("buildCoreContentHtml", () => {
     const container = blocks.find((block) => block.name === "hc/container");
 
     expect(container?.name).toBe("hc/container");
-    expect(html.indexOf(">P</p>")).toBeLessThan(html.indexOf("wp:hc/container"));
+    expect(html).not.toContain(">P</p>");
     const topSections = container!.innerBlocks.filter((b) => b.name === "hc/alternate-group-section");
     expect(topSections).toHaveLength(1);
 
@@ -157,7 +157,7 @@ describe("buildCoreContentHtml", () => {
       sections: [parent, { ...parent, id: "s2", title: [{ text: "Closing note", marks: [] }], directContent: [], children: [] }],
       faq: { ...withFaq().faq!, position: 1 },
     });
-    expect(html.indexOf("Second intro paragraph.")).toBeLessThan(html.indexOf("Was ist BankonBet?"));
+    expect(html).not.toContain("Second intro paragraph.");
     expect(html.indexOf("Was ist BankonBet?")).toBeLessThan(html.indexOf(">FAQ</h2>"));
     expect(html.indexOf(">FAQ</h2>")).toBeLessThan(html.indexOf("Closing note"));
   });

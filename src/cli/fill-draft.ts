@@ -25,7 +25,7 @@ import { fetchPageForEdit, parseTargetPageId, WordPressReadError } from "../word
  */
 const BLOCK_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
-function welcomeExcerpt(ir: ArticleIR): string {
+function welcomeText(ir: ArticleIR): string {
   return [ir.welcome.paragraph, ...(ir.welcome.following ?? [])]
     .map((node) => (node.type === "paragraph" ? plainText(node.content).trim() : ""))
     .filter((text) => text.length > 0)
@@ -217,9 +217,9 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     modifiedGmt: page.modified_gmt,
     seoTitle: ir.seo.title,
     seoDescription: ir.seo.description,
-    pageTitle: plainText(ir.welcome.title).trim(),
+    welcomeTitle: plainText(ir.welcome.title).trim(),
+    welcomeText: welcomeText(ir),
     slug: ir.seo.slug?.trim() ?? "",
-    excerpt: welcomeExcerpt(ir),
     allowNonEmpty: Boolean(options.force),
   };
   const planHash = createHash("sha256").update(JSON.stringify(plan)).update(contentHtml).digest("hex");
@@ -240,15 +240,15 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     `Target      : page ${pageId} [${page.status}]\n` +
     `URL         : ${page.link}\n` +
     `Plan hash   : ${planHash}\n\n` +
-    `Page title (H1): ${plainText(ir.welcome.title).trim()}\n` +
-    `Intro under H1: ${welcomeExcerpt(ir)}\n` +
+    `Welcome title: ${plainText(ir.welcome.title).trim()}\n` +
+    `Welcome text: ${welcomeText(ir)}\n` +
     `Slug        : ${ir.seo.slug?.trim() || "(unchanged)"}\n` +
     `SEO title (Yoast): ${ir.seo.title}\n` +
     `SEO description (Yoast): ${ir.seo.description}\n\n` +
     `Content will be written as plain core Gutenberg blocks (heading/paragraph/list/table).\n` +
     `Wrapper blocks : ${wrapperBlocksSummary}\n` +
     `FAQ block   : ${preset ? `theme ${preset.id}` : acfFaqFields ? "real acf/faq (field keys given for this run)" : "fallback Section (no acf/faq field keys given for this run)"}\n` +
-    `Status will remain "draft" - fill-draft-apply never publishes.\n` +
+    `Status will stay "${page.status}". A draft is never published.\n` +
     `Zero WordPress writes were made.\n`;
   await writeFile(join(options.out, "fill-draft-report.txt"), report, "utf8");
 

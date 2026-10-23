@@ -19,11 +19,25 @@ function restOrigin(siteBaseUrl: string): string {
   return `${new URL(siteBaseUrl).origin}/`;
 }
 
-/** Narrow REST PUT helper. Only used by fill-draft-apply, and only ever for content+status on draft pages. */
+/** Narrow REST PUT helper. Only used by fill-draft-apply. */
 export async function wpPutJson<T>(credentials: WordPressCredentials, path: string, body: Record<string, unknown>): Promise<T> {
+  return wpSendJson<T>(credentials, "PUT", path, body);
+}
+
+/** Narrow REST POST helper. Used for the Yoast bulk editor, which is not part of the page schema. */
+export async function wpPostJson<T>(credentials: WordPressCredentials, path: string, body: Record<string, unknown>): Promise<T> {
+  return wpSendJson<T>(credentials, "POST", path, body);
+}
+
+async function wpSendJson<T>(
+  credentials: WordPressCredentials,
+  method: "PUT" | "POST",
+  path: string,
+  body: Record<string, unknown>,
+): Promise<T> {
   const url = new URL(path.startsWith("/") ? path.slice(1) : path, restOrigin(credentials.siteBaseUrl));
   const response = await fetch(url, {
-    method: "PUT",
+    method,
     headers: {
       Authorization: basicAuth(credentials),
       Accept: "application/json",
@@ -43,7 +57,7 @@ export async function wpPutJson<T>(credentials: WordPressCredentials, path: stri
       typeof parsed === "object" && parsed !== null && "message" in parsed
         ? String((parsed as { message: unknown }).message)
         : `HTTP ${response.status}`;
-    throw new WordPressWriteError(response.status, `PUT ${url.pathname} failed: ${message}`);
+    throw new WordPressWriteError(response.status, `${method} ${url.pathname} failed: ${message}`);
   }
   return parsed as T;
 }

@@ -3,10 +3,8 @@ import { join } from "node:path";
 import { loadWordPressCredentials, MissingCredentialsError } from "../security/credentials.js";
 import { loadEnvFile } from "../security/load-env.js";
 import { fetchPageForEdit, WordPressReadError, wpGetJson } from "../wordpress/rest-read.js";
-import { wpPutJson, WordPressWriteError } from "../wordpress/rest-write.js";
-
-const YOAST_TITLE = "_yoast_wpseo_title";
-const YOAST_DESCRIPTION = "_yoast_wpseo_metadesc";
+import { wpPostJson, wpPutJson, WordPressWriteError } from "../wordpress/rest-write.js";
+import { welcomeAcfWrite } from "../wordpress/welcome-acf.js";
 
 type FillDraftPlan = {
   version: 1;
@@ -15,9 +13,9 @@ type FillDraftPlan = {
   modifiedGmt: string;
   seoTitle: string;
   seoDescription: string;
-  pageTitle?: string;
+  welcomeTitle?: string;
+  welcomeText?: string;
   slug?: string;
-  excerpt?: string;
   allowNonEmpty: boolean;
   planHash: string;
 };
@@ -28,10 +26,10 @@ export type FillDraftApplyOptions = {
 };
 
 /**
- * Writes the content produced by fill-draft to WordPress, plus the SEO title
- * and description from the Word document (MT: / MD:) into Yoast's fields.
- * Only ever sends `status: "draft"`. Never publishes. Refuses if the page has
- * picked up content or changed status/modified time since the plan was made.
+ * Writes the planned content to WordPress. H1 and the text under it go to the
+ * Welcome Section ACF fields, not the page title or excerpt. MT:/MD: go to
+ * Yoast through its own endpoint. A draft stays a draft. A published page is
+ * updated without changing its status.
  */
 export async function runFillDraftApply(options: FillDraftApplyOptions): Promise<number> {
   loadEnvFile();
@@ -77,8 +75,8 @@ export async function runFillDraftApply(options: FillDraftApplyOptions): Promise
     process.stderr.write(`Page ${plan.pageId} already has content now - refusing to overwrite. Re-run fill-draft to see the current state.\n`);
     return 1;
   }
-  if (page.status !== "draft") {
-    process.stderr.write(`Page ${plan.pageId} status is now "${page.status}", not "draft" - refusing to write.\n`);
+  if (page.status !== "draft" && page.status !== "publish") {
+    process.stderr.write(`Page ${plan.pageId} status is "${page.status}", not "draft" or "publish" - refusing to write.\n`);
     return 1;
   }
   if (page.modified_gmt !== plan.modifiedGmt) {
@@ -86,26 +84,23 @@ export async function runFillDraftApply(options: FillDraftApplyOptions): Promise
     return 1;
   }
 
-  const yoastMeta: Record<string, string> = {};
-  if (plan.seoTitle.trim()) yoastMeta[YOAST_TITLE] = plan.seoTitle.trim();
-  if (plan.seoDescription.trim()) yoastMeta[YOAST_DESCRIPTION] = plan.seoDescription.trim();
   const pageFields: Record<string, string> = {};
-  if (plan.pageTitle?.trim()) pageFields.title = plan.pageTitle.trim();
   if (plan.slug?.trim()) pageFields.slug = plan.slug.trim().toLowerCase().replace(/\s+/g, "-");
-  if (plan.excerpt?.trim()) pageFields.excerpt = plan.excerpt.trim();
+  const welcome = welcomeAcfWrite(page.acf, plan.welcomeTitle ?? "", plan.welcomeText ?? "");
+  const body: Record<string, unknown> = { content: contentHtml, ...pageFields };
+  if (page.status === "draft") body.status = "draft";
+  if ("payload" in welcome) body.acf = welcome.payload;
 
   try {
-    const result = await wpPutJson<{ id: number; status: string; link: string }>(credentials, `/wp-json/wp/v2/pages/${plan.pageId}`, {
-      content: contentHtml,
-      status: "draft",
-      ...pageFields,
-      ...(Object.keys(yoastMeta).length > 0 ? { meta: yoastMeta } : {}),
-    });
+    const result = await wpPutJson<{ id: number; status: string; link: string }>(
+      credentials,
+      `/wp-json/wp/v2/pages/${plan.pageId}`,
+      body,
+    );
     process.stdout.write(`Wrote content to page ${result.id}. Status: ${result.status}. Link: ${result.link}\n`);
-    if (pageFields.title) process.stdout.write(`Page title (H1): ${pageFields.title}\n`);
     if (pageFields.slug) process.stdout.write(`Slug: ${pageFields.slug}\n`);
-    if (pageFields.excerpt) process.stdout.write(`Intro under H1 saved as the page excerpt.\n`);
-    process.stdout.write(await yoastWriteReport(credentials, plan.pageId, yoastMeta, plan));
+    process.stdout.write(await welcomeReport(credentials, plan.pageId, welcome));
+    process.stdout.write(await yoastWriteReport(credentials, plan));
     return 0;
   } catch (error) {
     if (error instanceof WordPressWriteError) {
@@ -116,28 +111,50 @@ export async function runFillDraftApply(options: FillDraftApplyOptions): Promise
   }
 }
 
-async function yoastWriteReport(
+async function welcomeReport(
   credentials: Parameters<typeof wpGetJson>[0],
   pageId: number,
-  sent: Record<string, string>,
-  plan: FillDraftPlan,
+  welcome: ReturnType<typeof welcomeAcfWrite>,
 ): Promise<string> {
-  if (Object.keys(sent).length === 0) {
+  if (!("payload" in welcome)) return welcome.message;
+  try {
+    const savedPage = await wpGetJson<{ acf?: unknown }>(credentials, `/wp-json/wp/v2/pages/${pageId}?context=edit`);
+    const saved = savedPage.acf && typeof savedPage.acf === "object" && !Array.isArray(savedPage.acf) ? (savedPage.acf as Record<string, unknown>) : {};
+    const mismatch = Object.entries(welcome.payload).filter(([key, value]) => String(saved[key] ?? "") !== value);
+    if (mismatch.length === 0) {
+      return Object.entries(welcome.payload)
+        .map(([key, value]) => `Welcome ${key}: ${value}\n`)
+        .join("");
+    }
+    return (
+      "Content was written, but the Welcome Section fields did not keep the sent values.\n" +
+      mismatch.map(([key, value]) => `  ${key}: ${value}\n`).join("")
+    );
+  } catch (error) {
+    if (!(error instanceof WordPressReadError)) throw error;
+    return "Content was written, but the Welcome Section fields could not be read back.\n";
+  }
+}
+
+async function yoastWriteReport(credentials: Parameters<typeof wpGetJson>[0], plan: FillDraftPlan): Promise<string> {
+  const item: { id: number; seo_title?: string; meta_description?: string } = { id: plan.pageId };
+  if (plan.seoTitle.trim()) item.seo_title = plan.seoTitle.trim();
+  if (plan.seoDescription.trim()) item.meta_description = plan.seoDescription.trim();
+  if (!item.seo_title && !item.meta_description) {
     return "Yoast fields were left unchanged because the document has no SEO title or description.\n";
   }
   try {
-    const saved = await wpGetJson<{ meta?: Record<string, unknown> }>(credentials, `/wp-json/wp/v2/pages/${pageId}?context=edit`);
-    const meta = saved.meta ?? {};
-    const titleSaved = !(YOAST_TITLE in sent) || meta[YOAST_TITLE] === sent[YOAST_TITLE];
-    const descriptionSaved = !(YOAST_DESCRIPTION in sent) || meta[YOAST_DESCRIPTION] === sent[YOAST_DESCRIPTION];
-    if (titleSaved && descriptionSaved) {
+    const saved = await wpPostJson<{ results?: { success?: boolean }[] }>(credentials, "/wp-json/yoast/v1/bulk_editor/update_search", {
+      items: [item],
+    });
+    if (saved.results?.[0]?.success === true) {
       return `Yoast SEO title: ${plan.seoTitle}\nYoast SEO description: ${plan.seoDescription}\n`;
     }
   } catch (error) {
-    if (!(error instanceof WordPressReadError)) throw error;
+    if (!(error instanceof WordPressWriteError)) throw error;
   }
   return (
-    "Content was written, but Yoast did not keep the SEO fields. On pages WordPress ignores these keys until they are registered for the REST API.\n" +
+    "Content was written, but Yoast did not confirm the SEO fields.\n" +
     `  SEO title: ${plan.seoTitle}\n  SEO description: ${plan.seoDescription}\n`
   );
 }
