@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, dialog } = require("electron");
+const { app, BrowserWindow, ipcMain, dialog, shell } = require("electron");
 const path = require("node:path");
 const fs = require("node:fs");
 
@@ -56,10 +56,17 @@ function readSettings() {
   }
 }
 
+const sessionKeys = ["lastTargetUrl", "lastTheme", "lastUseMedia"];
+
 function writeSettings(input, themes) {
+  const previous = readSettings();
   const next = { ...emptySettings, themes };
   for (const key of Object.keys(emptySettings)) {
     next[key] = String(input?.[key] ?? "").trim();
+  }
+  for (const key of sessionKeys) {
+    const value = input && Object.prototype.hasOwnProperty.call(input, key) ? input[key] : previous[key];
+    next[key] = String(value ?? "").trim();
   }
   fs.mkdirSync(app.getPath("userData"), { recursive: true });
   fs.writeFileSync(settingsPath(), JSON.stringify(next, null, 2), "utf8");
@@ -147,15 +154,68 @@ ipcMain.handle("save-settings", async (_event, input) => {
   return writeSettings(input, normalizeStoredThemes(themes));
 });
 
+ipcMain.handle("save-session", async (_event, input) => {
+  const { normalizeStoredThemes } = await themeModule();
+  const settings = readSettings();
+  settings.lastTargetUrl = String(input?.lastTargetUrl ?? "").trim();
+  settings.lastTheme = String(input?.lastTheme ?? "").trim();
+  settings.lastUseMedia = input?.lastUseMedia ? "1" : "0";
+  return writeSettings(settings, normalizeStoredThemes(settings.themes));
+});
+
+ipcMain.handle("open-link", async (_event, url) => {
+  const target = String(url ?? "");
+  if (!/^https?:\/\//i.test(target)) return { ok: false };
+  await shell.openExternal(target);
+  return { ok: true };
+});
+
 ipcMain.handle("save-custom-theme", async (_event, input) => {
   const { normalizeCustomTheme, normalizeStoredThemes, validateCustomTheme } = await themeModule();
   const settings = readSettings();
   const themes = normalizeStoredThemes(settings.themes);
-  const error = validateCustomTheme(input, themes.map((theme) => theme.name));
+  const id = String(input?.id ?? "").trim();
+  const index = id ? themes.findIndex((theme) => theme.id === id) : -1;
+  if (id && index < 0) return { ok: false, message: "Цю тему вже видалено." };
+  const error = validateCustomTheme(input, themes.filter((theme) => theme.id !== id).map((theme) => theme.name));
   if (error) return { ok: false, message: error };
-  const theme = normalizeCustomTheme(input, `custom-${Date.now().toString(36)}`);
-  const next = writeSettings(settings, [...themes, theme]);
+  const theme = normalizeCustomTheme(input, id || `custom-${Date.now().toString(36)}`);
+  const nextThemes = index < 0 ? [...themes, theme] : themes.map((item, itemIndex) => (itemIndex === index ? theme : item));
+  const next = writeSettings(settings, nextThemes);
   return { ok: true, theme, themes: next.themes };
+});
+
+ipcMain.handle("delete-custom-theme", async (_event, id) => {
+  const { normalizeStoredThemes } = await themeModule();
+  const settings = readSettings();
+  const themes = normalizeStoredThemes(settings.themes).filter((theme) => theme.id !== String(id ?? ""));
+  const next = writeSettings(settings, themes);
+  return { ok: true, themes: next.themes };
+});
+
+ipcMain.handle("import-custom-themes", async () => {
+  const result = await dialog.showOpenDialog(win, {
+    title: "Імпорт тем",
+    properties: ["openFile"],
+    filters: [{ name: "JSON", extensions: ["json"] }],
+  });
+  if (result.canceled || result.filePaths.length === 0) return { canceled: true };
+  let raw;
+  try {
+    raw = JSON.parse(fs.readFileSync(result.filePaths[0], "utf8"));
+  } catch {
+    return { ok: false, message: "Файл не є JSON." };
+  }
+  const { importCustomThemes, normalizeStoredThemes } = await themeModule();
+  const settings = readSettings();
+  const themes = normalizeStoredThemes(settings.themes);
+  const imported = importCustomThemes(raw, themes, (index) => `custom-${Date.now().toString(36)}-${index}`);
+  if (imported.added.length === 0) return { ok: false, message: imported.errors.join(" ") };
+  const next = writeSettings(settings, [...themes, ...imported.added]);
+  const message = imported.errors.length
+    ? `Додано тем: ${imported.added.length}. ${imported.errors.join(" ")}`
+    : `Додано тем: ${imported.added.length}.`;
+  return { ok: true, themes: next.themes, message };
 });
 
 ipcMain.handle("pick-docx", async () => {

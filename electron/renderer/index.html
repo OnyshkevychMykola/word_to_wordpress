@@ -11,7 +11,8 @@
       <h1>Word → WordPress</h1>
       <nav class="appTabBar" aria-label="Розділи">
         <button id="wordTabButton" class="appTabButton appTabButtonActive" type="button">Word</button>
-        <button id="pageTabButton" class="appTabButton" type="button">Сторінка</button>
+        <button id="pageTabButton" class="appTabButton" type="button" hidden>Сторінка</button>
+        <button id="themesTabButton" class="appTabButton" type="button">Теми</button>
         <button id="settingsTabButton" class="appTabButton" type="button">Налаштування</button>
       </nav>
 
@@ -27,6 +28,7 @@
             <input id="docxPath" type="text" readonly placeholder="Файл не обрано" />
             <button id="pickBtn" type="button">Обрати файл…</button>
           </div>
+          <p class="hint small">Перед H1 можна вказати MT: заголовок для Yoast, MD: опис і slug: адресу сторінки.</p>
         </section>
 
         <section class="field">
@@ -43,15 +45,12 @@
 
         <section class="field">
           <label for="wordThemeSelect">Тема сайту</label>
-          <div class="themePickerRow">
-            <select id="wordThemeSelect">
-              <option value="">Без теми</option>
-              <option value="tc-review">TC review</option>
-              <option value="jupiter">Jupiter</option>
-            </select>
-            <button id="wordAddThemeButton" class="addThemeButton" type="button" title="Додати тему">+</button>
-          </div>
-          <p class="hint small">TC review додає контейнер і секції hc. Jupiter додає лише секції hb. Без теми лишає звичайні блоки. Media block доступний лише для цих двох тем.</p>
+          <select id="wordThemeSelect">
+            <option value="">Без теми</option>
+            <option value="tc-review">TC review</option>
+            <option value="jupiter">Jupiter</option>
+          </select>
+          <p class="hint small">TC review додає контейнер і секції hc. Jupiter додає лише секції hb. Без теми лишає звичайні блоки. Media block також доступний для власної теми, якщо в ній вибрано формат Jupiter або TC review.</p>
         </section>
         <section class="field checkbox-field">
           <label>
@@ -66,6 +65,8 @@
         </section>
 
         <p id="status" class="status"></p>
+        <p id="wordReportSummary" class="reportSummary" hidden></p>
+        <button id="openPageButton" type="button" hidden>Відкрити сторінку</button>
         <section class="field">
           <label for="report">Звіт</label>
           <textarea id="report" readonly placeholder="Тут з'явиться звіт після перегляду"></textarea>
@@ -90,14 +91,11 @@
 
         <section class="field">
           <label for="pageThemeSelect">Тема сайту</label>
-          <div class="themePickerRow">
-            <select id="pageThemeSelect">
-              <option value="">Без теми</option>
-              <option value="tc-review">TC review</option>
-              <option value="jupiter">Jupiter</option>
-            </select>
-            <button id="pageAddThemeButton" class="addThemeButton" type="button" title="Додати тему">+</button>
-          </div>
+          <select id="pageThemeSelect">
+            <option value="">Без теми</option>
+            <option value="tc-review">TC review</option>
+            <option value="jupiter">Jupiter</option>
+          </select>
         </section>
         <section class="field checkbox-field">
           <label>
@@ -148,24 +146,24 @@
           <input id="settingsAppPassword" type="password" placeholder="xxxx xxxx xxxx xxxx xxxx xxxx" />
           <p class="hint small">Це не звичайний пароль від адмінки. Його створюють у профілі користувача WordPress.</p>
         </section>
-        <section class="field">
+        <section class="field" hidden>
           <label for="settingsLlmBaseUrl">Адреса API моделі</label>
           <input id="settingsLlmBaseUrl" type="text" placeholder="https://api.openai.com/v1" />
         </section>
-        <section class="field">
+        <section class="field" hidden>
           <label for="settingsLlmApiKey">Ключ API</label>
           <input id="settingsLlmApiKey" type="password" />
         </section>
-        <section class="field">
+        <section class="field" hidden>
           <label for="settingsLlmModel">Модель</label>
           <input id="settingsLlmModel" type="text" placeholder="gpt-5-mini" />
         </section>
-        <section class="field">
+        <section class="field" hidden>
           <label for="settingsLlmTemperature">Температура (необов'язково)</label>
           <input id="settingsLlmTemperature" type="text" placeholder="порожньо — не надсилати" />
           <p class="hint small">Деякі моделі приймають лише значення за замовчуванням. Тоді поле краще лишити порожнім.</p>
         </section>
-        <section class="field">
+        <section class="field" hidden>
           <label for="settingsParaphrasePrompt">Промпт переказу</label>
           <textarea id="settingsParaphrasePrompt" spellcheck="false"></textarea>
           <p class="hint small">Цей текст іде в модель під час переказу. Зберігається лише поточна версія. Порожнє поле після збереження знову ставить стандартний промпт. Останні рядки про JSON краще не прибирати, інакше переказ не збережеться.</p>
@@ -175,42 +173,69 @@
         </section>
         <p id="settingsStatus" class="status"></p>
       </section>
-      <section id="customThemeForm" hidden>
-        <h2>Нова тема</h2>
-        <section class="field">
-          <label for="customThemeName">Назва теми</label>
-          <input id="customThemeName" type="text" />
-        </section>
-        <section class="field">
-          <label for="customThemeContainer">Контейнер</label>
-          <input id="customThemeContainer" type="text" placeholder="hc/container" />
-        </section>
-        <section class="field">
-          <label for="customThemeSection">Секція</label>
-          <input id="customThemeSection" type="text" placeholder="hb/g-section" />
-        </section>
-        <section class="field">
-          <label for="customThemeFaqRepeater">Ключ повторювача FAQ</label>
-          <input id="customThemeFaqRepeater" type="text" placeholder="field_..." />
-        </section>
-        <section class="field">
-          <label for="customThemeFaqQuestion">Ключ питання</label>
-          <input id="customThemeFaqQuestion" type="text" placeholder="field_..." />
-        </section>
-        <section class="field">
-          <label for="customThemeFaqAnswer">Ключ відповіді</label>
-          <input id="customThemeFaqAnswer" type="text" placeholder="field_..." />
-        </section>
-        <p class="hint small">Контейнер і секція можуть бути порожніми. Три ключі FAQ заповніть усі або не заповнюйте жодного. Media block для власної теми недоступний.</p>
-        <p id="customThemeStatus" class="status"></p>
+
+      <section id="themesScreen" hidden>
+        <p class="hint">
+          Власні теми зберігаються на цьому комп'ютері. TC review і Jupiter залишаються вбудованими:
+          вони є у списку на вкладці Word і тут не редагуються.
+        </p>
         <section class="actions">
-          <button id="customThemeSaveButton" class="primaryActionButton" type="button">Зберегти тему</button>
-          <button id="customThemeCancelButton" type="button">Скасувати</button>
+          <button id="themeAddButton" type="button">Додати тему</button>
+          <button id="themeImportButton" type="button">Імпортувати JSON</button>
+        </section>
+        <p id="themesStatus" class="status"></p>
+        <div id="themeList"></div>
+        <section id="customThemeForm" hidden>
+          <h2 id="customThemeFormTitle">Нова тема</h2>
+          <section class="field">
+            <label for="customThemeName">Назва теми</label>
+            <input id="customThemeName" type="text" />
+          </section>
+          <section class="field">
+            <label for="customThemeContainer">Контейнер</label>
+            <input id="customThemeContainer" type="text" placeholder="hc/container" />
+          </section>
+          <section class="field">
+            <label for="customThemeSection">Секція</label>
+            <input id="customThemeSection" type="text" placeholder="hb/g-section" />
+          </section>
+          <section class="field">
+            <label for="customThemeFaqRepeater">Ключ повторювача FAQ</label>
+            <input id="customThemeFaqRepeater" type="text" placeholder="field_..." />
+          </section>
+          <section class="field">
+            <label for="customThemeFaqQuestion">Ключ питання</label>
+            <input id="customThemeFaqQuestion" type="text" placeholder="field_..." />
+          </section>
+          <section class="field">
+            <label for="customThemeFaqAnswer">Ключ відповіді</label>
+            <input id="customThemeFaqAnswer" type="text" placeholder="field_..." />
+          </section>
+          <section class="field">
+            <label for="customThemeMedia">Media block</label>
+            <select id="customThemeMedia">
+              <option value="">Немає</option>
+              <option value="jupiter">Як у Jupiter</option>
+              <option value="tc-review">Як у TC review</option>
+            </select>
+          </section>
+          <section class="actions">
+            <button id="fillJupiterThemeButton" type="button">Як у Jupiter</button>
+            <button id="fillTcThemeButton" type="button">Як у TC review</button>
+          </section>
+          <p class="hint small">Ці кнопки заповнюють секцію, ключі FAQ і формат media block. Назва і контейнер залишаються вашими.</p>
+          <p class="hint small">Контейнер і секція можуть бути порожніми. Три ключі FAQ заповніть усі або не заповнюйте жодного. Media block бере готовий формат Jupiter або TC review.</p>
+          <p class="hint small">JSON: список об'єктів з полями name, container, section, faqRepeater, faqQuestion, faqAnswer, mediaBlock. mediaBlock: jupiter або tc-review. Можна передати і один об'єкт, і { "themes": [ ... ] }.</p>
+          <p id="customThemeStatus" class="status"></p>
+          <section class="actions">
+            <button id="customThemeSaveButton" class="primaryActionButton" type="button">Зберегти тему</button>
+            <button id="customThemeCancelButton" type="button">Скасувати</button>
+          </section>
         </section>
       </section>
       <section id="mediaBlockForm" hidden>
         <h2>Розділи для media block</h2>
-        <p class="hint">У блок входить заголовок і текст до першої таблиці або підзаголовка. Content position: middle.</p>
+        <p id="mediaBlockHint" class="hint">У блок входить заголовок і текст до першої таблиці або підзаголовка. Content position: middle.</p>
         <label class="mediaBlockChoice mediaBlockSelectAll">
           <input id="mediaBlockSelectAll" type="checkbox" />
           Вибрати всі

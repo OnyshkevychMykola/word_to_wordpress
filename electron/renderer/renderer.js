@@ -10,6 +10,8 @@ const wordMediaBlock = document.getElementById("wordMediaBlock");
 const previewBtn = document.getElementById("previewBtn");
 const applyBtn = document.getElementById("applyBtn");
 const reportEl = document.getElementById("report");
+const reportSummaryEl = document.getElementById("wordReportSummary");
+const openPageButton = document.getElementById("openPageButton");
 const statusEl = document.getElementById("status");
 
 const pageSourceInput = document.getElementById("pageSourceUrl");
@@ -26,11 +28,13 @@ const pageStatusEl = document.getElementById("pageStatus");
 const screens = {
   word: document.getElementById("wordScreen"),
   page: document.getElementById("pageScreen"),
+  themes: document.getElementById("themesScreen"),
   settings: document.getElementById("settingsScreen"),
 };
 const tabs = {
   word: document.getElementById("wordTabButton"),
   page: document.getElementById("pageTabButton"),
+  themes: document.getElementById("themesTabButton"),
   settings: document.getElementById("settingsTabButton"),
 };
 
@@ -69,9 +73,14 @@ function updatePagePreviewLabel() {
 
 document.getElementById("wordTabButton").addEventListener("click", () => showScreen("word"));
 document.getElementById("pageTabButton").addEventListener("click", () => showScreen("page"));
+document.getElementById("themesTabButton").addEventListener("click", () => showScreen("themes"));
 document.getElementById("settingsTabButton").addEventListener("click", () => showScreen("settings"));
 
-[targetInput, forceInput, wordThemeSelect].forEach((el) => el.addEventListener("input", invalidateWordPlan));
+[targetInput, forceInput, wordThemeSelect].forEach((el) => el.addEventListener("input", () => {
+  invalidateWordPlan();
+  rememberSession();
+}));
+wordMediaBlock.addEventListener("change", rememberSession);
 [pageSourceInput, pageTargetInput, pageUseAiInput, pageThemeSelect].forEach((el) => el.addEventListener("input", invalidatePagePlan));
 pageWriteNowInput.addEventListener("change", updatePagePreviewLabel);
 
@@ -83,9 +92,88 @@ pickBtn.addEventListener("click", async () => {
   }
 });
 
+let sessionReady = false;
+let sessionTimer;
+
+function rememberSession() {
+  if (!sessionReady) return;
+  clearTimeout(sessionTimer);
+  sessionTimer = setTimeout(() => {
+    window.api.saveSession({
+      lastTargetUrl: targetInput.value,
+      lastTheme: wordThemeSelect.value,
+      lastUseMedia: wordMediaBlock.checked,
+    });
+  }, 300);
+}
+
+function restoreSession(settings) {
+  if (settings.lastTargetUrl) targetInput.value = settings.lastTargetUrl;
+  if (settings.lastTheme && [...wordThemeSelect.options].some((option) => option.value === settings.lastTheme)) {
+    wordThemeSelect.value = settings.lastTheme;
+  }
+  wordMediaBlock.checked = settings.lastUseMedia === "1";
+}
+
+function reportValue(text, label) {
+  const match = String(text).match(new RegExp("^" + label + "\\s*:\\s*(.*)$", "m"));
+  return match ? match[1].trim() : "";
+}
+
+function showReportSummary(text) {
+  const source = String(text || "");
+  const h1 = reportValue(source, "Welcome title");
+  const slug = reportValue(source, "Slug");
+  const lines = [];
+  if (h1) lines.push("H1: " + h1);
+  if (slug && slug !== "(unchanged)") lines.push("Slug: " + slug);
+  else if (slug) lines.push("Slug: без змін");
+
+  if (source.includes("Yoast did not keep")) lines.push("Yoast: метатеги не збереглись.");
+  else if (source.includes("Yoast SEO title:")) lines.push("Yoast: метатеги записано.");
+  else if (source.includes("Yoast fields were left unchanged")) lines.push("Yoast: у документі немає метатегів.");
+  else if (source.includes("SEO title (Yoast):")) lines.push("Yoast: буде записано під час збереження.");
+
+  const wrote = source.includes("Wrote content to page");
+  if (source.includes("not available over REST")) {
+    lines.push("Welcome: H1 і текст під ним записані на початок сторінки, бо секція недоступна через REST.");
+  } else if (source.includes("did not keep the sent values")) {
+    lines.push("Welcome: поля секції не зберегли значення.");
+  } else if (source.includes("could not be read back")) {
+    lines.push("Welcome: секцію не вдалося перевірити після запису.");
+  } else if (wrote && h1) {
+    lines.push("Welcome: записано в секцію сторінки.");
+  } else if (h1) {
+    lines.push("Welcome: буде записано в секцію, якщо вона доступна через REST.");
+  }
+
+  const faqKeys = reportValue(source, "FAQ keys");
+  const repeater = faqKeys.match(/repeater=(\S+)/)?.[1];
+  const question = faqKeys.match(/question=(\S+)/)?.[1];
+  const answer = faqKeys.match(/answer=(\S+)/)?.[1];
+  if (repeater && question && answer) {
+    lines.push(`FAQ: повторювач ${repeater}, питання ${question}, відповідь ${answer}`);
+  }
+
+  reportSummaryEl.hidden = lines.length === 0;
+  reportSummaryEl.textContent = lines.join("\n");
+  const link = source.match(/Link:\s*(https?:\/\/\S+)/);
+  openPageButton.hidden = !(wrote && link);
+  openPageButton.dataset.url = wrote && link ? link[1] : "";
+}
+
+function confirmWrite(reportText) {
+  const status = reportText.match(/Target\s*:\s*page\s+\d+\s+\[([^\]]+)\]/)?.[1];
+  const message = status === "publish"
+    ? "Записати цей вміст у WordPress? Сторінка вже опублікована і такою залишиться."
+    : "Записати цей вміст у WordPress? Сторінка залишиться чернеткою, публікація не відбудеться.";
+  return window.confirm(message);
+}
+
 previewBtn.addEventListener("click", async () => {
   invalidateWordPlan();
   reportEl.value = "";
+  showReportSummary("");
   if (!docxInput.value || !targetInput.value) {
     setStatus(statusEl, "Оберіть файл і посилання на чернетку.", "error");
     return;
@@ -108,6 +196,7 @@ previewBtn.addEventListener("click", async () => {
     wordState.planHash = result.planHash;
     wordState.headings = result.headings || [];
     reportEl.value = result.report;
+    showReportSummary(result.report);
     applyBtn.disabled = false;
     setStatus(statusEl, "Перегляд готовий. Перевірте звіт перед записом.", "ok");
   } catch (error) {
@@ -140,7 +229,17 @@ function syncMediaSelectAll() {
   mediaBlockSelectAll.checked = inputs.length > 0 && inputs.every((input) => input.checked);
 }
 
+function mediaKindFor(themeId) {
+  if (themeId === "tc-review" || themeId === "jupiter") return themeId;
+  const theme = storedThemes.find((item) => item.id === themeId);
+  return theme?.mediaBlock === "tc-review" || theme?.mediaBlock === "jupiter" ? theme.mediaBlock : "";
+}
+
 function showMediaForm(state, statusNode, reportNode, button, invalidate, context) {
+  const kind = mediaKindFor(context?.theme);
+  document.getElementById("mediaBlockHint").textContent = kind === "tc-review"
+    ? "У блок входить заголовок і текст до першої таблиці або підзаголовка. Content position: center."
+    : "У блок входить заголовок і текст до першої таблиці або підзаголовка. Content position: middle.";
   mediaBlockChoices.replaceChildren();
   mediaBlockSelectAll.checked = false;
   for (const heading of state.headings || []) {
@@ -183,8 +282,8 @@ document.getElementById("mediaBlockWriteButton").addEventListener("click", async
 async function writeDraft(state, statusNode, reportNode, button, invalidate, context) {
   if (!state.outDir || !state.planHash) return;
   if (context?.media) {
-    if (context.theme !== "tc-review" && context.theme !== "jupiter") {
-      setStatus(statusNode, "Для media block оберіть тему TC review або Jupiter.", "error");
+    if (!mediaKindFor(context.theme)) {
+      setStatus(statusNode, "Для media block оберіть TC review, Jupiter або власну тему з форматом media block.", "error");
       return;
     }
     if (!state.headings?.length) {
@@ -194,8 +293,7 @@ async function writeDraft(state, statusNode, reportNode, button, invalidate, con
     showMediaForm(state, statusNode, reportNode, button, invalidate, context);
     return;
   }
-  const confirmed = window.confirm("Записати цей вміст у WordPress? Сторінка залишиться чернеткою, публікація не відбудеться.");
-  if (!confirmed) return;
+  if (!confirmWrite(reportNode.value)) return;
   button.disabled = true;
   setStatus(statusNode, "Записую в WordPress…", "");
   try {
@@ -207,8 +305,11 @@ async function writeDraft(state, statusNode, reportNode, button, invalidate, con
       targetUrl: context?.target,
       force: context?.force,
     });
-    setStatus(statusNode, result.ok ? "Готово. Записано як чернетку." : "Запис не вдався.", result.ok ? "ok" : "error");
+    const wroteStatus = String(result.message).match(/Status:\s*([a-z]+)/)?.[1];
+    const done = wroteStatus === "publish" ? "Готово. Сторінка залишилась опублікованою." : "Готово. Записано як чернетку.";
+    setStatus(statusNode, result.ok ? done : "Запис не вдався.", result.ok ? "ok" : "error");
     reportNode.value += "\n\n" + result.message;
+    if (reportNode === reportEl) showReportSummary(reportNode.value);
   } catch (error) {
     setStatus(statusNode, "Помилка: " + error.message, "error");
   } finally {
@@ -278,10 +379,22 @@ const settingsFields = {
   paraphrasePrompt: document.getElementById("settingsParaphrasePrompt"),
 };
 
+let storedThemes = [];
+
 async function loadSettingsForm() {
   const settings = await window.api.loadSettings();
   for (const [key, input] of Object.entries(settingsFields)) input.value = settings[key] || "";
-  fillThemeSelects(settings.themes || []);
+  applyThemeList(settings.themes || []);
+  if (!sessionReady) {
+    restoreSession(settings);
+    sessionReady = true;
+  }
+}
+
+function applyThemeList(themes, preferred) {
+  storedThemes = Array.isArray(themes) ? themes : [];
+  fillThemeSelects(storedThemes, preferred);
+  renderThemeList();
 }
 
 const builtinThemeOptions = [
@@ -311,6 +424,9 @@ function fillThemeSelects(themes, preferred) {
 }
 
 const customThemeForm = document.getElementById("customThemeForm");
+const customThemeStatus = document.getElementById("customThemeStatus");
+const themesStatus = document.getElementById("themesStatus");
+const themeList = document.getElementById("themeList");
 const customThemeFields = {
   name: document.getElementById("customThemeName"),
   container: document.getElementById("customThemeContainer"),
@@ -318,36 +434,125 @@ const customThemeFields = {
   faqRepeater: document.getElementById("customThemeFaqRepeater"),
   faqQuestion: document.getElementById("customThemeFaqQuestion"),
   faqAnswer: document.getElementById("customThemeFaqAnswer"),
+  mediaBlock: document.getElementById("customThemeMedia"),
 };
-let customThemeTarget = wordThemeSelect;
+let editingThemeId = "";
 
-function openCustomThemeForm(select) {
-  customThemeTarget = select;
-  for (const input of Object.values(customThemeFields)) input.value = "";
-  setStatus(document.getElementById("customThemeStatus"), "", "");
+function renderThemeList() {
+  themeList.replaceChildren();
+  if (storedThemes.length === 0) {
+    const empty = document.createElement("p");
+    empty.className = "hint";
+    empty.textContent = "Ще немає власних тем.";
+    themeList.append(empty);
+    return;
+  }
+  for (const theme of storedThemes) {
+    const row = document.createElement("div");
+    row.className = "themeListRow";
+    const name = document.createElement("span");
+    name.className = "themeListName";
+    const mediaLabel = theme.mediaBlock === "jupiter" ? " · media Jupiter" : theme.mediaBlock === "tc-review" ? " · media TC review" : "";
+    name.textContent = theme.name + mediaLabel;
+    const editButton = document.createElement("button");
+    editButton.type = "button";
+    editButton.className = "themeEditButton";
+    editButton.textContent = "Змінити";
+    editButton.addEventListener("click", () => openCustomThemeForm(theme));
+    const deleteButton = document.createElement("button");
+    deleteButton.type = "button";
+    deleteButton.className = "themeDeleteButton";
+    deleteButton.textContent = "Видалити";
+    deleteButton.addEventListener("click", () => deleteCustomTheme(theme));
+    row.append(name, editButton, deleteButton);
+    themeList.append(row);
+  }
+}
+
+function openCustomThemeForm(theme) {
+  editingThemeId = theme?.id || "";
+  document.getElementById("customThemeFormTitle").textContent = theme ? "Змінити тему" : "Нова тема";
+  for (const [key, input] of Object.entries(customThemeFields)) input.value = theme?.[key] || "";
+  setStatus(customThemeStatus, "", "");
   customThemeForm.hidden = false;
-  customThemeForm.scrollIntoView({ block: "nearest" });
   customThemeFields.name.focus();
 }
 
-document.getElementById("wordAddThemeButton").addEventListener("click", () => openCustomThemeForm(wordThemeSelect));
-document.getElementById("pageAddThemeButton").addEventListener("click", () => openCustomThemeForm(pageThemeSelect));
+function themesAffectingPlan(themeId) {
+  if (wordThemeSelect.value === themeId) invalidateWordPlan();
+  if (pageThemeSelect.value === themeId) invalidatePagePlan();
+}
+
+const themeFillPresets = {
+  jupiter: {
+    section: "hb/g-section",
+    faqRepeater: "field_634fc7558a77a",
+    faqQuestion: "field_634fc77a8a77b",
+    faqAnswer: "field_634fc78b8a77c",
+    mediaBlock: "jupiter",
+  },
+  "tc-review": {
+    section: "hc/alternate-group-section",
+    faqRepeater: "field_68e275671ab90",
+    faqQuestion: "field_68e275771ab91",
+    faqAnswer: "field_68e2757f1ab92",
+    mediaBlock: "tc-review",
+  },
+};
+
+function fillThemePreset(kind) {
+  for (const [key, value] of Object.entries(themeFillPresets[kind])) customThemeFields[key].value = value;
+}
+
+document.getElementById("fillJupiterThemeButton").addEventListener("click", () => fillThemePreset("jupiter"));
+document.getElementById("fillTcThemeButton").addEventListener("click", () => fillThemePreset("tc-review"));
+document.getElementById("themeAddButton").addEventListener("click", () => openCustomThemeForm());
+openPageButton.addEventListener("click", () => {
+  if (openPageButton.dataset.url) window.api.openLink(openPageButton.dataset.url);
+});
+document.getElementById("themeImportButton").addEventListener("click", async () => {
+  const result = await window.api.importCustomThemes();
+  if (!result || result.canceled) return;
+  if (!result.ok) {
+    setStatus(themesStatus, result.message, "error");
+    return;
+  }
+  applyThemeList(result.themes);
+  setStatus(themesStatus, result.message, "ok");
+});
 document.getElementById("customThemeCancelButton").addEventListener("click", () => {
   customThemeForm.hidden = true;
+  editingThemeId = "";
 });
 
 document.getElementById("customThemeSaveButton").addEventListener("click", async () => {
-  const payload = {};
+  const payload = { id: editingThemeId };
   for (const [key, input] of Object.entries(customThemeFields)) payload[key] = input.value;
   const result = await window.api.saveCustomTheme(payload);
   if (!result.ok) {
-    setStatus(document.getElementById("customThemeStatus"), result.message, "error");
+    setStatus(customThemeStatus, result.message, "error");
     return;
   }
-  fillThemeSelects(result.themes, { select: customThemeTarget, value: result.theme.id });
-  customThemeTarget.dispatchEvent(new Event("input"));
+  const savedId = result.theme.id;
+  applyThemeList(result.themes);
+  themesAffectingPlan(savedId);
   customThemeForm.hidden = true;
+  editingThemeId = "";
+  setStatus(customThemeStatus, "", "");
+  setStatus(themesStatus, "Тему збережено на цьому комп'ютері.", "ok");
 });
+
+async function deleteCustomTheme(theme) {
+  if (!window.confirm(`Видалити тему «${theme.name}»?`)) return;
+  const result = await window.api.deleteCustomTheme(theme.id);
+  if (editingThemeId === theme.id) {
+    customThemeForm.hidden = true;
+    editingThemeId = "";
+  }
+  themesAffectingPlan(theme.id);
+  applyThemeList(result.themes);
+  setStatus(themesStatus, "Тему видалено.", "ok");
+}
 
 document.getElementById("settingsSaveButton").addEventListener("click", async () => {
   const payload = {};

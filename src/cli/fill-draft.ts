@@ -8,8 +8,8 @@ import { ImportValidationError } from "../model/validation.js";
 import { renderInspectReport } from "../report/render-report.js";
 import { loadWordPressCredentials, MissingCredentialsError } from "../security/credentials.js";
 import { loadEnvFile } from "../security/load-env.js";
-import { buildCoreContentHtml, type AcfFaqFieldKeys, type WrapperBlocks } from "../transform/serialize-core-content.js";
-import { themePreset } from "../theme/presets.js";
+import { buildCoreContentHtml, welcomeFieldText, type AcfFaqFieldKeys, type WrapperBlocks } from "../transform/serialize-core-content.js";
+import { THEME_FAQ_KEYS, themePreset } from "../theme/presets.js";
 import { fetchPageForEdit, parseTargetPageId, WordPressReadError } from "../wordpress/rest-read.js";
 
 /**
@@ -26,10 +26,12 @@ import { fetchPageForEdit, parseTargetPageId, WordPressReadError } from "../word
 const BLOCK_NAME_PATTERN = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*\/[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
 
 function welcomeText(ir: ArticleIR): string {
-  return [ir.welcome.paragraph, ...(ir.welcome.following ?? [])]
-    .map((node) => (node.type === "paragraph" ? plainText(node.content).trim() : ""))
-    .filter((text) => text.length > 0)
-    .join("\n\n");
+  return welcomeFieldText([ir.welcome.paragraph, ...(ir.welcome.following ?? [])]);
+}
+
+function faqKeysLine(ir: ArticleIR, keys: AcfFaqFieldKeys | undefined): string {
+  if (!ir.faq || !keys) return "";
+  return `FAQ keys    : repeater=${keys.repeater} question=${keys.question} answer=${keys.answer}\n`;
 }
 
 function blockNameError(fieldName: string, value: string): string | null {
@@ -69,6 +71,7 @@ export type FillDraftPlanOptions = {
   acfFaqQuestionKey?: string;
   acfFaqAnswerKey?: string;
   theme?: string;
+  mediaBlock?: string;
   mediaSections?: number[];
 };
 
@@ -199,8 +202,10 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     }
   }
 
-  if (options.mediaSections?.some((index) => index >= 0) && !preset) {
-    process.stderr.write("A media block needs a theme: tc-review or jupiter.\n");
+  const customMedia = options.mediaBlock === "jupiter" || options.mediaBlock === "tc-review" ? options.mediaBlock : undefined;
+  const mediaMarkup = preset?.faqMarkup ?? customMedia;
+  if (options.mediaSections?.some((index) => index >= 0) && !mediaMarkup) {
+    process.stderr.write("A media block needs markup from tc-review or jupiter.\n");
     return 1;
   }
 
@@ -208,6 +213,7 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     acfFaqFields,
     wrapperBlocks,
     faqMarkup: preset?.faqMarkup,
+    mediaMarkup,
     mediaSections: options.mediaSections,
   });
   const plan = {
@@ -245,10 +251,13 @@ export async function runFillDraftPlan(options: FillDraftPlanOptions): Promise<n
     `Slug        : ${ir.seo.slug?.trim() || "(unchanged)"}\n` +
     `SEO title (Yoast): ${ir.seo.title}\n` +
     `SEO description (Yoast): ${ir.seo.description}\n\n` +
-    `Content will be written as plain core Gutenberg blocks (heading/paragraph/list/table).\n` +
+    `${wrapperBlocks.container || wrapperBlocks.section
+      ? "Content will be written inside the wrapper blocks below. Text inside them stays core heading, paragraph, list, and table blocks.\n"
+      : "Content will be written as plain core Gutenberg blocks (heading/paragraph/list/table).\n"}` +
     `Wrapper blocks : ${wrapperBlocksSummary}\n` +
     `FAQ block   : ${preset ? `theme ${preset.id}` : acfFaqFields ? "real acf/faq (field keys given for this run)" : "fallback Section (no acf/faq field keys given for this run)"}\n` +
-    `Status will stay "${page.status}". A draft is never published.\n` +
+    `${faqKeysLine(ir, preset ? THEME_FAQ_KEYS[preset.faqMarkup] : acfFaqFields)}` +
+    `Status will stay "draft". The page is not published.\n` +
     `Zero WordPress writes were made.\n`;
   await writeFile(join(options.out, "fill-draft-report.txt"), report, "utf8");
 

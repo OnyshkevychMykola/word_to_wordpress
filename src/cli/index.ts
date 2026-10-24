@@ -11,7 +11,7 @@ import { runVerify } from "./verify.js";
 
 const program = new Command();
 
-program.name("word-to-wp").description("Deterministic Word DOCX to WordPress importer").version("0.1.0");
+program.name("word-to-wp").description("Deterministic Word DOCX to WordPress importer").version("0.2.0");
 
 program
   .command("inspect")
@@ -54,8 +54,8 @@ program
 program
   .command("fill-draft")
   .description(
-    "Plan filling an EMPTY draft page with plain core-block content from a DOCX or an article-ir.json file. " +
-      "Refuses if the target has any content or isn't a draft. No WordPress writes. No SEO/meta writes ever (no verified path).",
+    "Plan a draft page from a DOCX or article-ir.json. Refuses a page that is not a draft, and refuses existing content unless --force. " +
+      "No WordPress writes. Slug, Welcome, and Yoast are planned here and written by fill-draft-apply.",
   )
   .option("--docx <path>", "path to the source .docx file. Mutually exclusive with --ir.")
   .option("--ir <path>", "path to article-ir.json produced by rewrite (or inspect). Mutually exclusive with --docx.")
@@ -83,6 +83,7 @@ program
     "--acf-faq-answer-key <key>",
     "acf/faq answer field key, verified against this target site's own real page. Use together with --acf-faq-repeater-key and --acf-faq-question-key.",
   )
+  .option("--media-block <kind>", "jupiter or tc-review. Media block markup for a custom theme. Built-in themes already include their own.")
   .action(async (opts) => {
     process.exitCode = await runFillDraftPlan({
       docx: opts.docx,
@@ -96,12 +97,13 @@ program
       acfFaqRepeaterKey: opts.acfFaqRepeaterKey,
       acfFaqQuestionKey: opts.acfFaqQuestionKey,
       acfFaqAnswerKey: opts.acfFaqAnswerKey,
+      mediaBlock: opts.mediaBlock,
     });
   });
 
 program
   .command("fill-draft-apply")
-  .description("Write the content from a fill-draft plan to WordPress. Always keeps status=draft; never touches SEO/meta.")
+  .description("Write a fill-draft plan. Keeps a draft as a draft and updates a published page without changing its status. Never publishes. Writes slug, Welcome, and Yoast when the plan and the site allow it.")
   .requiredOption("--run <dir>", "directory produced by fill-draft")
   .requiredOption("--confirm <hash>", "the exact plan hash printed by fill-draft")
   .action(async (opts) => {
@@ -120,7 +122,7 @@ program
 
 program
   .command("import-url")
-  .description("Paraphrase one public page and write it into an empty WordPress draft. Never publishes.")
+  .description("Paraphrase one public page and write it into an empty WordPress draft. Never publishes. Welcome, slug, and Yoast follow the same rules as fill-draft-apply.")
   .requiredOption("--url <url>", "public http(s) page to read")
   .requiredOption("--target <url>", "target WordPress edit URL or page ID. The page must be an empty draft.")
   .requiredOption("--out <dir>", "directory for the rewrite and fill-draft artifacts")

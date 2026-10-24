@@ -1,16 +1,18 @@
 # word-to-wp
 
-Deterministic importer that turns a Word `.docx` article into WordPress Gutenberg content. No AI,
-no guessing block schemas - every custom block name/attribute shape it writes was captured from a
-real reference page on the target site first. Nothing is ever published automatically; every write
-path only ever produces or updates a **draft**.
+Importer that turns a Word `.docx` article, or one public HTML page, into WordPress Gutenberg
+content. The Word path does not call a model. `rewrite` and `import-url` paraphrase text through an
+OpenAI-compatible API. Block names and ACF field keys come from a built-in theme (`tc-review`,
+`jupiter`) or from values supplied for that run. A draft is never published. `fill-draft` only
+plans a page whose status is `draft`. `fill-draft-apply` keeps a draft as a draft; a page that is
+already published is updated without a status change.
 
 There are three ways to use it, depending on the situation:
 
 | Situation | Use |
 |---|---|
 | Target page already has real content/custom blocks to preserve | `dry-run` + `apply` |
-| Target page is a brand-new, empty draft | `fill-draft` + `fill-draft-apply` |
+| Empty draft, or an existing draft with `--force` | `fill-draft` + `fill-draft-apply` |
 | Non-technical user, no command line | Desktop app (Electron) |
 
 ## Setup
@@ -60,20 +62,19 @@ npx tsx src/cli/index.ts import-url \
 No WordPress access at all; just parses the file and prints/report what it found.
 
 ```bash
-npx tsx src/cli/index.ts inspect --docx test.docx --out artifacts/inspect-test
+npx tsx src/cli/index.ts inspect --docx article.docx --out artifacts/inspect-test
 ```
 
 ## dry-run / apply - merge into a page that already has content
 
 For a page whose custom blocks (Section, Media Block, FAQ, etc.) already exist and must be
-preserved outside a specific managed region. Requires a **site profile** (`profiles/*.yaml`)
-capturing that site's real block names/attributes - see `profiles/example-site.example.yaml`.
+preserved outside a specific managed region. Requires a site profile YAML with that site's real block names.
 
 ```bash
 npx tsx src/cli/index.ts dry-run \
-  --docx test.docx \
+  --docx article.docx \
   --target "https://example.com/wp-admin/post.php?post=123&action=edit" \
-  --profile profiles/example-site.yaml \
+  --profile site.yaml \
   --out artifacts/run-1
 
 npx tsx src/cli/index.ts apply --plan artifacts/run-1/import-plan.json --confirm <plan-hash>
@@ -85,61 +86,90 @@ matches that hash exactly, and refuses a published target unless the profile exp
 requirements doc) - until one exists for a given site, content blocks can be planned but the CLI
 will report `meta-write-unverified` and stop short of a full apply.
 
-## fill-draft / fill-draft-apply - fill a brand-new empty draft
+## fill-draft / fill-draft-apply - write one page from a DOCX or ArticleIR
 
-For a page with no existing content, there's nothing to merge, so this renders the DOCX (or an
-`article-ir.json` from `rewrite`) as plain Gutenberg blocks and refuses to touch anything that isn't
-an empty (or `--force`d) draft. Pass exactly one of `--docx` or `--ir`.
+This is the path the desktop app uses. It does not merge into existing custom blocks; that is
+still `dry-run` / `apply`. Pass exactly one of `--docx` or `--ir`.
 
 ```bash
-npx tsx src/cli/index.ts fill-draft --docx test.docx --target "<edit-url-or-page-id>" --out artifacts/run-1
+npx tsx src/cli/index.ts fill-draft --docx article.docx --target "<edit-url-or-page-id>" --out artifacts/run-1
 
 npx tsx src/cli/index.ts fill-draft --ir artifacts/rewrite-1/article-ir.json --target "<edit-url-or-page-id>" --out artifacts/run-1
 
 npx tsx src/cli/index.ts fill-draft-apply --run artifacts/run-1 --confirm <plan-hash-from-above>
 ```
 
-`fill-draft-apply` only ever writes `content` with `status: "draft"` - it never publishes and never
-touches SEO/ACF meta fields (no verified write path exists for those without the site's own REST
-API for that plugin).
+`fill-draft` only plans. It refuses a page that is not a draft, and it refuses a page that already
+has content unless `--force`. `--force` still requires status `draft`.
 
-By default, `fill-draft` renders flat, plain core Gutenberg blocks (heading/paragraph/list/table) -
-these are supported by every WordPress install, so there is nothing site-specific to break. Some
-sites additionally want an outer "Container" block around the whole page, each section wrapped in
-its own "Section" block, and/or FAQ content written as a real, editable `acf/faq` block instead of a
-plain heading/paragraph fallback. All of these are **per-run flags, never hardcoded in source** -
-target sites for this tool are typically one-off, so baking a specific site's block names into the
-codebase would just accumulate dead config for sites that never come back. Verify the values against
-that one target site's own real page (see below), then pass them for that run only:
+`fill-draft-apply` writes that plan. It never turns a draft into a published page. If the page is
+already `publish`, the write omits `status` and the page stays published. Any other status is
+refused.
 
-- `--container-block <name>` and `--section-block <name>` - independent of each other, pass either
-  one, both, or neither depending on what that page actually needs.
-- `--acf-faq-repeater-key <key> --acf-faq-question-key <key> --acf-faq-answer-key <key>` - all three
-  together or none at all, since they're one repeater's field keys.
+Lines before the first Heading 1 can set:
 
-A block name has the shape `namespace/block-name` (e.g. `hc/container`) - it is **not** the same
-thing as the CSS class Gutenberg puts on the rendered wrapper element (`wp-block-<namespace>-<name>`,
-visible via a browser's inspector). Passing that class in as if it were the block name produces a
-bogus block comment that WordPress will reject; `fill-draft` validates the shape of
-`--container-block`/`--section-block` up front and refuses with an explanatory error instead of
-letting a bad name reach WordPress. Find the real block name the same way as any other custom
-block: from the `<!-- wp:namespace/block-name -->` comment in an existing page's own raw saved
-content (e.g. via the REST API with `?context=edit`), never from a UI label or a CSS class.
+- `MT:` or `Meta Title:` — Yoast SEO title. It must appear before `MD:`. An empty value is an error.
+- `MD:` or `Meta Description:` — Yoast meta description.
+- `slug:` — page slug. The literal value `new` is a slug, not a create-page flag. The first
+  non-empty slug is kept.
 
-## Desktop app - for non-technical users
+The Heading 1 is the Welcome title, not the WordPress page title. The text under it, up to the next
+heading, is the Welcome text, not the excerpt. The page title and excerpt are left as they are.
 
-A minimal Electron GUI wraps `fill-draft`/`fill-draft-apply`: pick a `.docx` file, paste the page's
-edit URL, username, and Application Password, click "Переглянути" to preview, review the report,
-then click "Записати в WordPress" to write it. Always writes as a draft, same as the CLI.
+Welcome is written to ACF only when the page REST `acf` object has exactly one key ending in
+`title` and exactly one ending in `text`. If `acf` is missing or the keys are ambiguous, those
+fields are not guessed: the H1 and the text under it are prepended to the page content instead.
+
+Yoast is written from non-empty `MT:` / `MD:` values: page meta `_yoast_wpseo_title` and
+`_yoast_wpseo_metadesc`, then `POST /wp-json/yoast/v1/bulk_editor/update_search`. An empty SEO field
+is not sent. The site user needs permission for that Yoast endpoint. If the site does not keep the
+values, the content write still stands and the report says so.
+
+By default the body is flat core blocks (heading, paragraph, list, table). Two themes are built in
+and selected with `--theme`:
+
+- `tc-review` — container `hc/container`, section `hc/alternate-group-section`, plus that theme's
+  FAQ and media markup.
+- `jupiter` — no container, section `hb/g-section`, plus that theme's FAQ and media markup.
+
+FAQ field keys for those two themes live in `src/theme/presets.ts` (`THEME_FAQ_KEYS`). The plan
+report prints the keys actually used for that run.
+
+For a site that is neither theme, pass the block names for that run:
+
+- `--container-block` and `--section-block` — either, both, or neither. The shape is
+  `namespace/block-name` (for example `hc/container`), not the CSS class `wp-block-...`.
+- `--acf-faq-repeater-key`, `--acf-faq-question-key`, `--acf-faq-answer-key` — all three or none.
+- `--media-block jupiter` or `--media-block tc-review` — media markup only. Built-in themes already
+  include their own.
+
+`fill-draft` checks the shape of `--container-block` and `--section-block` and refuses a CSS class.
+Take the real name from the `<!-- wp:namespace/block-name -->` comment in a page's raw content
+(`?context=edit`), not from a UI label.
+
+## Desktop app
+
+Electron wraps the same `fill-draft` / `fill-draft-apply` path. Pick a `.docx`, paste the edit URL,
+choose a theme, preview, then write. The window is Ukrainian. Because the plan step refuses a page
+that is not a draft, preview of a published page fails even though apply itself can update one.
+The Page-to-page tab and the model settings are hidden in the window; the commands behind them are
+still there.
+
+Site URL, username, and Application Password are saved in `settings.json` under Electron
+`userData`, with the model settings, custom themes, and the last target URL, theme, and
+media-block checkbox. Nothing from that file is bundled into the installer.
+
+Custom themes are created on the Themes tab (form or JSON) and stored only in that local file.
+Built-in TC review and Jupiter stay in the theme dropdown and are not edited there. A custom theme
+can reuse Jupiter or TC review media markup; its container, section, and FAQ keys stay as entered.
 
 ```bash
 npm run app:start    # run locally
 npm run app:build     # build a Windows installer into ./release
 ```
 
-Credentials only ever flow from the form into environment variables for that one run - never
-written to disk, never bundled into the built app. The built installer is unsigned, so Windows
-SmartScreen will warn on first run ("Докладніше" → "Виконати все одно").
+The installer is unsigned, so Windows SmartScreen warns on first run ("Докладніше" → "Виконати
+все одно").
 
 ## Project layout
 
@@ -149,21 +179,22 @@ src/docx/         DOCX parsing and preflight validation
 src/html/         public page fetch and article extraction
 src/ai/           paraphrase provider and leaf checks
 src/model/        canonical, site-neutral ArticleIR
+src/theme/        built-in tc-review and jupiter presets, including FAQ field keys
 src/transform/    ArticleIR -> Gutenberg block HTML
-src/wordpress/    REST read/write, block parsing, managed-region logic, site profiles
+src/wordpress/    REST read/write, Welcome ACF, Yoast bulk editor
 src/security/     credential loading, log redaction
-electron/         desktop app (main/preload/renderer)
-profiles/         per-site block-schema profiles for dry-run/apply
+electron/         desktop app (main/preload/renderer); local settings live in Electron userData
 tests/unit, tests/integration
 ```
 
 ## Limitations
 
-- Images are never uploaded or referenced (out of scope for v1).
-- Yoast SEO title/description and ACF meta fields are reported but not written unless a verified
-  REST write path exists for that specific site (most sites don't expose one by default).
-- A site's custom block schema (block names, `acf/*` field keys) must be verified against a real
-  reference page before it can be used - see the requirements doc, section 10 ("Mandatory site
-  discovery phase"). Guessing is explicitly out of scope; wrong guesses either silently render
-  fine on the front end while showing empty/broken in the WordPress editor, or trip an "invalid
-  block" warning.
+- Images are never uploaded or referenced.
+- Welcome ACF is written only when REST already exposes one title key and one text key. Otherwise
+  the H1 and the text under it go into the page content. Field keys are not invented.
+- Yoast depends on the bulk editor endpoint and the user's permission. A failed Yoast write does
+  not roll back the content.
+- `fill-draft` will not plan a page that is not a draft, even though `fill-draft-apply` can update
+  a page that is already published.
+- A custom block name or field key still has to match that site. A wrong value can look fine on
+  the front end and be empty or invalid in the editor.

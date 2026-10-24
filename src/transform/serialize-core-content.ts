@@ -1,6 +1,6 @@
 import type { ArticleIR, ContentNode, InlineText, SectionNode, TableNode } from "../model/article-ir.js";
 import { plainText } from "../model/article-ir.js";
-import type { ThemeId } from "../theme/presets.js";
+import { THEME_FAQ_KEYS, type ThemeId } from "../theme/presets.js";
 
 /**
  * Renders an ArticleIR using plain core Gutenberg blocks (heading/paragraph/
@@ -57,6 +57,37 @@ function heading(level: number, text: string): string {
 
 function paragraph(html: string): string {
   return `${open("paragraph")}<p class="wp-block-paragraph">${html}</p>\n${close("paragraph")}`;
+}
+
+function codedParagraph(runs: InlineText[]): string {
+  return inlineHtml(runs, "b").replace(/\s*\n+\s*/g, "</p><p>").trim();
+}
+
+/** Text under the H1 for the Welcome field: paragraph breaks as </p><p>, bold as <b>. */
+export function welcomeFieldText(nodes: ContentNode[]): string {
+  return nodes
+    .filter((node) => node.type === "paragraph")
+    .map((node) => codedParagraph(node.content))
+    .filter((text) => text.length > 0)
+    .join("</p><p>");
+}
+
+/**
+ * H1 plus the text under it, when the Welcome Section cannot be written.
+ * A Custom HTML block keeps </p><p> and <b> in the saved source. A core
+ * paragraph block rewrites that markup and drops the tags.
+ */
+export function welcomeContentHtml(title: string, nodes: ContentNode[]): string {
+  const raw: string[] = [];
+  if (title.trim()) raw.push(`<h1>${esc(title.trim())}</h1>`);
+  const text = welcomeFieldText(nodes);
+  if (text) raw.push(text);
+  const blocks: string[] = [];
+  if (raw.length > 0) blocks.push(`${open("html")}${raw.join("\n")}\n${close("html")}`);
+  for (const node of nodes) {
+    if (node.type !== "paragraph") blocks.push(contentNodeHtml(node));
+  }
+  return blocks.join("\n\n");
 }
 
 /**
@@ -237,27 +268,29 @@ function faqAsSection(ir: NonNullable<ArticleIR["faq"]>): string[] {
 
 /** Saved shape from the Jupiter editor: one self-closing acf/faq, questions in row-0, row-1, ... */
 function jupiterFaqBlock(ir: NonNullable<ArticleIR["faq"]>): string {
-  const rows: Record<string, { field_634fc77a8a77b: string; field_634fc78b8a77c: string }> = {};
+  const keys = THEME_FAQ_KEYS.jupiter;
+  const rows: Record<string, Record<string, string>> = {};
   ir.items.forEach((item, index) => {
     rows[`row-${index}`] = {
-      field_634fc77a8a77b: plainText(item.question).trim(),
-      field_634fc78b8a77c: plainAnswerText(item.answer),
+      [keys.question]: plainText(item.question).trim(),
+      [keys.answer]: plainAnswerText(item.answer),
     };
   });
-  const attrs = { name: "acf/faq", data: { field_634fc7558a77a: rows }, mode: "auto" };
+  const attrs = { name: "acf/faq", data: { [keys.repeater]: rows }, mode: "auto" };
   return `<!-- wp:acf/faq ${JSON.stringify(attrs)} /-->\n`;
 }
 
 /** Saved shape from the TC review editor. Row ids stay stable so the plan hash does not change between runs. */
 function tcFaqBlock(ir: NonNullable<ArticleIR["faq"]>): string {
-  const rows: Record<string, { field_68e275771ab91: string; field_68e2757f1ab92: string }> = {};
+  const keys = THEME_FAQ_KEYS["tc-review"];
+  const rows: Record<string, Record<string, string>> = {};
   ir.items.forEach((item, index) => {
     rows[(0x6ad4fcab66861 + index).toString(16)] = {
-      field_68e275771ab91: plainText(item.question).trim(),
-      field_68e2757f1ab92: plainAnswerText(item.answer),
+      [keys.question]: plainText(item.question).trim(),
+      [keys.answer]: plainAnswerText(item.answer),
     };
   });
-  const attrs = { name: "acf/faq", data: { field_68e275671ab90: rows }, align: "wide", mode: "preview" };
+  const attrs = { name: "acf/faq", data: { [keys.repeater]: rows }, align: "wide", mode: "preview" };
   return `<!-- wp:acf/faq ${JSON.stringify(attrs)} /-->\n`;
 }
 
@@ -279,11 +312,11 @@ function faqChildren(ir: ArticleIR, acfFaqFields?: AcfFaqFieldKeys, faqMarkup?: 
 
 export function buildCoreContentHtml(
   ir: ArticleIR,
-  options?: { acfFaqFields?: AcfFaqFieldKeys; wrapperBlocks?: WrapperBlocks; faqMarkup?: ThemeId; mediaSections?: number[] },
+  options?: { acfFaqFields?: AcfFaqFieldKeys; wrapperBlocks?: WrapperBlocks; faqMarkup?: ThemeId; mediaMarkup?: ThemeId; mediaSections?: number[] },
 ): string {
   const wrapperBlocks = options?.wrapperBlocks;
   const media = new Set(options?.mediaSections ?? []);
-  const mediaKind = options?.faqMarkup;
+  const mediaKind = options?.mediaMarkup ?? options?.faqMarkup;
   const sectionBlocks = ir.sections.map((section, index) =>
     wrapSection(sectionChildren(section, wrapperBlocks, media.has(index) ? mediaKind : undefined), wrapperBlocks),
   );

@@ -145,6 +145,15 @@ describe("buildCoreContentHtml", () => {
     expect(tcMedia).toContain("<p>Second paragraph.</p>");
     expect(tcMedia).not.toContain("wp:html");
     expect(tcMedia).not.toContain("Cell");
+
+    const custom = buildCoreContentHtml(
+      { ...ir, sections: [section] },
+      { wrapperBlocks: { section: "custom/section" }, mediaMarkup: "jupiter", mediaSections: [0] },
+    );
+    expect(custom).toContain("wp:custom/section");
+    expect(custom).toContain("wp:acf/media-block");
+    expect(custom).not.toContain("media-block-v2");
+    expect(custom).not.toContain("field_634fc7558a77a");
   });
 
   it("writes a second welcome paragraph and keeps a section that follows the FAQ after it", () => {
